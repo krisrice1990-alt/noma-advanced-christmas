@@ -1,0 +1,86 @@
+"""Number platform for NOMA Advanced Christmas (effect speed)."""
+
+from __future__ import annotations
+
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN
+from .coordinator import NomaCoordinator
+from .protocol import NomaDevice, normalize_mac
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up NOMA speed numbers from a config entry."""
+    coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    entities = [
+        NomaSpeed(coordinator, device)
+        for device in coordinator.data.values()
+        if not device.is_hub
+    ]
+    async_add_entities(entities)
+
+
+class NomaSpeed(CoordinatorEntity[NomaCoordinator], NumberEntity):
+    """Effect/animation speed for one NOMA device (app slider range)."""
+
+    _attr_native_min_value = 1
+    _attr_native_max_value = 10
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+    _attr_name = "Speed"
+    _attr_icon = "mdi:speedometer"
+
+    def __init__(self, coordinator: NomaCoordinator, device: NomaDevice) -> None:
+        super().__init__(coordinator, context=device.key)
+        self._key = device.key
+        self._attr_unique_id = f"{device.key}_speed"
+        info = DeviceInfo(
+            identifiers={(DOMAIN, device.key)},
+            name=device.name or f"NOMA {device.key[-4:]}",
+            manufacturer="Gemmy",
+            model=f"NOMA Advanced (type {device.type_code})"
+            if device.type_code
+            else "NOMA Advanced",
+        )
+        if device.hub_mac:
+            info["via_device"] = (DOMAIN, normalize_mac(device.hub_mac))
+        self._attr_device_info = info
+
+    @property
+    def _device(self) -> NomaDevice | None:
+        return self.coordinator.data.get(self._key)
+
+    @property
+    def available(self) -> bool:
+        device = self._device
+        return (
+            super().available
+            and device is not None
+            and device.online
+            and self.coordinator.client.mqtt_connected
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        device = self._device
+        if device is None or device.speed is None:
+            return None
+        return max(1, min(10, device.speed))
+
+    async def async_set_native_value(self, value: float) -> None:
+        device = self._device
+        if device is None:
+            return
+        await self.hass.async_add_executor_job(
+            self.coordinator.client.set_speed, device, int(value)
+        )
+        self.async_write_ha_state()

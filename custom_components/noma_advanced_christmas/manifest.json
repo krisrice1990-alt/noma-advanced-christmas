@@ -1,0 +1,14 @@
+{
+  "config_flow": true,
+  "domain": "noma_advanced_christmas",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "loggers": [
+    "custom_components.noma_advanced_christmas"
+  ],
+  "name": "NOMA Advanced Christmas",
+  "requirements": [
+    "paho-mqtt==1.6.1"
+  ],
+  "version": "0.1.0"
+}

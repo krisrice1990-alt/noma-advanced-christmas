@@ -1,0 +1,429 @@
+"""Wire protocol for NOMA Advanced Christmas devices.
+
+Pure-stdlib implementation of the frame codec, the hub ``sendB`` wrapper,
+the /device/searchlist device model and the incoming status-message parser,
+mirroring the Android app (MyApp.java, i0/j0 parsers and the frame builders
+G0/B0/M0 and friends). No Home Assistant imports live in this module so it
+can be unit-tested standalone.
+"""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Optional
+
+try:  # Home Assistant package context
+    from .const import (
+        FRAME_HEADER,
+        FRAME_TRAILER,
+        HUB_TYPE_CODES,
+        OP_READ_STATUS,
+    )
+except ImportError:  # standalone / test context
+    from const import (  # type: ignore[no-redef]
+        FRAME_HEADER,
+        FRAME_TRAILER,
+        HUB_TYPE_CODES,
+        OP_READ_STATUS,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Frame codec
+# ---------------------------------------------------------------------------
+# Frame layout (built exactly like the app):
+#   [0]    0xD5 header
+#   [1]    length byte = total frame bytes - 3  (= 3 + len(payload))
+#          Verified against the app's own templates: the read-status
+#          template is D5 03 .. 5D with an empty payload, and the power
+#          template is D5 04 .. 5D with a 1-byte payload.
+#   [2]    random XOR key
+#   [3]    opcode XOR key
+#   [4..]  payload bytes, each XOR key
+#   [-2]   checksum = (1 - sum(bytes[1..-2] as transmitted, i.e. after XOR))
+#          & 0xFF
+#   [-1]   0x5D trailer
+
+
+def build_frame(opcode: int, payload: bytes = b"", key: Optional[int] = None) -> bytes:
+    """Build one command frame exactly like the app's builders do."""
+    if key is None:
+        key = secrets.randbelow(256)
+    key &= 0xFF
+    length = 3 + len(payload)
+    body = bytearray()
+    body.append(length)
+    body.append(key)
+    body.append((opcode & 0xFF) ^ key)
+    body.extend(b ^ key for b in payload)
+    checksum = (1 - sum(body)) & 0xFF
+    return bytes([FRAME_HEADER]) + bytes(body) + bytes([checksum, FRAME_TRAILER])
+
+
+def verify_frame(frame: bytes) -> bool:
+    """Check header, trailer, length byte and checksum of a raw frame."""
+    if len(frame) < 6:
+        return False
+    if frame[0] != FRAME_HEADER or frame[-1] != FRAME_TRAILER:
+        return False
+    if frame[1] != len(frame) - 3:
+        return False
+    return (1 - sum(frame[1:-2])) & 0xFF == frame[-2]
+
+
+def dexor_frame(frame: bytes) -> Optional[tuple[int, bytes]]:
+    """De-XOR a received frame.
+
+    Returns (opcode, payload) where payload is everything between the
+    opcode byte and the checksum byte, de-XORed. Returns None if the
+    frame is not a plausible NOMA frame.
+    """
+    if len(frame) < 6 or frame[0] != FRAME_HEADER or frame[-1] != FRAME_TRAILER:
+        return None
+    length = frame[1]
+    if length != len(frame) - 3:
+        return None
+    key = frame[2]
+    plain = bytes(b ^ key for b in frame[3:-2])
+    if not plain:
+        return None
+    return plain[0], plain[1:]
+
+
+def _remap_effect(raw: int) -> int:
+    """The app remaps the status-frame effect byte: 0->2, 1->3, 2->1."""
+    return {0: 2, 1: 3, 2: 1}.get(raw, raw)
+
+
+# ---------------------------------------------------------------------------
+# Hub sendB wrapper
+# ---------------------------------------------------------------------------
+
+
+def mac_to_bytes(mac: str) -> bytes:
+    """Convert a 12-hex-digit MAC string to 6 raw bytes."""
+    cleaned = mac.replace(":", "").replace("-", "").strip()
+    return bytes.fromhex(cleaned)
+
+
+def wrap_sendb(frame: bytes, product_macs: Iterable[str]) -> bytes:
+    """Wrap a frame for hub products, exactly like the app's send path.
+
+    Layout: ASCII "sendB" + 1-byte count + each product MAC as 6 raw
+    bytes + the frame. A count of 0xFF means "all products of the hub";
+    the app uses it only when every product of a hub is targeted, so for
+    an explicit list the real count is used.
+    """
+    macs = list(product_macs)
+    out = bytearray(b"sendB")
+    out.append(len(macs) & 0xFF)
+    for mac in macs:
+        out.extend(mac_to_bytes(mac))
+    out.extend(frame)
+    return bytes(out)
+
+
+# ---------------------------------------------------------------------------
+# Device model (from /device/searchlist)
+# ---------------------------------------------------------------------------
+
+
+def normalize_mac(mac: str) -> str:
+    """Normal form used as a dict key (server MACs keep their own case for
+    topic building; embedded report MACs are lowercase hex)."""
+    return mac.replace(":", "").replace("-", "").strip().upper()
+
+
+@dataclass
+class NomaDevice:
+    """One hub, one hub product, or one standalone (Gen 1) device."""
+
+    mac: str  # MAC exactly as the server reported it (used for topics)
+    name: str = ""
+    type_code: str = ""  # aws_type from searchlist / 0xB1 product type
+    hub_mac: Optional[str] = None  # set for hub products
+    is_hub: bool = False
+    online: bool = False
+    # Live state (seeded from searchlist where the server provides it;
+    # power only ever comes from a status frame, like in the app).
+    power: Optional[bool] = None
+    brightness: Optional[int] = None  # 0-100, the app's dimmer percent
+    theme: Optional[int] = None  # theme id (searchlist "mode")
+    effect: Optional[int] = None  # lightshow/effect index
+    speed: Optional[int] = None
+    rgb: Optional[tuple[int, int, int]] = None
+    motion: Optional[bool] = None
+    # Airblown extras (only filled when a 0xAC status frame arrives)
+    ab_playing: Optional[bool] = None
+    ab_song: Optional[int] = None
+    ab_volume: Optional[int] = None
+    ab_mode: Optional[int] = None
+    ab_song_count: Optional[int] = None
+
+    @property
+    def key(self) -> str:
+        return normalize_mac(self.mac)
+
+    @property
+    def endpoint_mac(self) -> str:
+        """The MAC whose MQTT topic this device is reached on."""
+        return self.hub_mac if self.hub_mac else self.mac
+
+
+def _device_from_entry(entry: dict[str, Any], hub_mac: Optional[str]) -> NomaDevice:
+    color = entry.get("color")
+    rgb = None
+    if isinstance(color, int):
+        rgb = ((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF)
+    aws_type = str(entry.get("aws_type", ""))
+    return NomaDevice(
+        mac=str(entry.get("mac", "")),
+        name=str(entry.get("aws_name", "") or ""),
+        type_code=aws_type,
+        hub_mac=hub_mac,
+        is_hub=aws_type in HUB_TYPE_CODES,
+        online=bool(entry.get("online", 0)),
+        brightness=_opt_int(entry.get("brightness")),
+        theme=_opt_int(entry.get("mode")),
+        effect=_opt_int(entry.get("effect")),
+        speed=_opt_int(entry.get("speed")),
+        rgb=rgb,
+    )
+
+
+def _opt_int(value: Any) -> Optional[int]:
+    try:
+        if value is None:
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_searchlist(data: dict[str, Any]) -> list[NomaDevice]:
+    """Parse a /device/searchlist response into the flat device model.
+
+    Hubs come back as devices in their own right (aws_type "0"/"00") with
+    a "sub" list of products; every other top-level device is a
+    standalone Gen 1 device.
+    """
+    devices: list[NomaDevice] = []
+    for entry in data.get("devices", []) or []:
+        if not isinstance(entry, dict) or not entry.get("mac"):
+            continue
+        device = _device_from_entry(entry, hub_mac=None)
+        devices.append(device)
+        if device.is_hub:
+            for sub in entry.get("sub", []) or []:
+                if isinstance(sub, dict) and sub.get("mac"):
+                    devices.append(_device_from_entry(sub, hub_mac=device.mac))
+    return devices
+
+
+def merge_searchlist(
+    existing: dict[str, NomaDevice], fresh: list[NomaDevice]
+) -> dict[str, NomaDevice]:
+    """Merge a fresh searchlist snapshot into the live device dict.
+
+    Server snapshot fields (name, type, online, and the server's last-known
+    brightness/theme/effect/speed/colour) are refreshed, but live state
+    learned from status frames (power, and any field the server does not
+    know better) is preserved where the fresh entry carries no value.
+    """
+    merged: dict[str, NomaDevice] = {}
+    for device in fresh:
+        old = existing.get(device.key)
+        if old is not None:
+            # Keep live-only state the server snapshot cannot provide.
+            device.power = old.power
+            device.motion = old.motion
+            device.ab_playing = old.ab_playing
+            device.ab_song = old.ab_song
+            device.ab_volume = old.ab_volume
+            device.ab_mode = old.ab_mode
+            device.ab_song_count = old.ab_song_count
+            if device.brightness is None:
+                device.brightness = old.brightness
+            if device.theme is None:
+                device.theme = old.theme
+            if device.effect is None:
+                device.effect = old.effect
+            if device.speed is None:
+                device.speed = old.speed
+            if device.rgb is None:
+                device.rgb = old.rgb
+            if not device.type_code:
+                device.type_code = old.type_code
+        merged[device.key] = device
+    return merged
+
+
+# ---------------------------------------------------------------------------
+# Incoming message parsing (mirror of MyApp.i0 / MyApp.j0)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class StateUpdate:
+    """A partial state change for one device, keyed by normalized MAC."""
+
+    mac_key: str
+    updates: dict[str, Any] = field(default_factory=dict)
+
+
+def _status_updates(payload: bytes) -> Optional[dict[str, Any]]:
+    """Parse a de-XORed 0xA6 status payload.
+
+    Payload here is the frame content after the opcode byte, laid out
+    exactly as the app reads the Bdata-embedded frame:
+      [0] flags (bit0 power, bit1 motion/music)
+      [1] dimmer, [2] effect raw, [3] speed, [4] theme, [5] unused,
+      [6..8] R, G, B
+    (Absolute offsets in the Bdata message are these + 15.)
+    """
+    if len(payload) < 9:
+        return None
+    flags = payload[0]
+    speed = payload[3]
+    return {
+        "power": bool(flags & 0x01),
+        "motion": bool(flags & 0x02),
+        "brightness": payload[1],
+        "effect": _remap_effect(payload[2]),
+        "speed": speed if speed != 0 else 1,
+        "theme": payload[4],
+        "rgb": (payload[6], payload[7], payload[8]),
+    }
+
+
+def _airblown_updates(payload: bytes) -> dict[str, Any]:
+    """Parse a de-XORed 0xAC Airblown payload (frame-relative layout:
+    song, playing, volume, mode, song count — Bdata absolute 15..19)."""
+    updates: dict[str, Any] = {}
+    if len(payload) > 0:
+        updates["ab_song"] = payload[0]
+    if len(payload) > 1:
+        updates["ab_playing"] = payload[1] != 0
+    if len(payload) > 2:
+        updates["ab_volume"] = payload[2]
+    if len(payload) > 3:
+        updates["ab_mode"] = payload[3]
+    if len(payload) > 4:
+        updates["ab_song_count"] = payload[4]
+    return updates
+
+
+def _binary_frame_updates(frame: bytes) -> Optional[dict[str, Any]]:
+    """Handle a raw 0xD5 binary frame (direct device or Bdata-embedded)."""
+    decoded = dexor_frame(frame)
+    if decoded is None:
+        return None
+    opcode, payload = decoded
+    if opcode == OP_READ_STATUS:  # 0xA6 light status
+        # ASSUMPTION (direct frames): in the app, the full 0xA6 status
+        # layout is only ever parsed for hub-forwarded "Bdata" frames,
+        # where the embedded frame starts at message offset 11 and the
+        # fields land at absolute 15..23. Direct Gen 1 devices report
+        # state through the ASCII reports instead, and the app's direct
+        # 0xD5 handler only special-cases 0xA2/0xB1. If a direct device
+        # does answer a read-status request with a 0xA6 frame, the only
+        # consistent reading is the same frame-relative layout, which is
+        # what _status_updates implements.
+        return _status_updates(payload)
+    if opcode == 0xB1:  # product type report; value is one byte
+        if payload:
+            return {"type_code": f"{payload[0]:02X}"}
+        return None
+    if opcode == 0xAC:  # Airblown status
+        return _airblown_updates(payload)
+    # 0xA2 MCU version and anything else: not state we track.
+    return None
+
+
+def parse_message(endpoint_mac: str, payload: bytes) -> list[StateUpdate]:
+    """Parse one incoming MQTT payload into state updates.
+
+    ``endpoint_mac`` is the topic suffix: the MAC of the device or hub the
+    message arrived from. Unknown or malformed messages return an empty
+    list — this function never raises.
+    """
+    try:
+        return _parse_message(endpoint_mac, payload)
+    except Exception:  # parser must never crash the MQTT callback
+        return []
+
+
+def _parse_message(endpoint_mac: str, payload: bytes) -> list[StateUpdate]:
+    if not payload:
+        return []
+    endpoint_key = normalize_mac(endpoint_mac)
+
+    # --- Hub-forwarded reports -------------------------------------------
+    if payload.startswith(b"Bdata") and len(payload) >= 11:
+        product_key = payload[5:11].hex().upper()
+        updates = _binary_frame_updates(payload[11:])
+        if updates:
+            return [StateUpdate(product_key, updates)]
+        return []
+
+    if payload.startswith(b"Btheme") and len(payload) >= 13:
+        product_key = payload[6:12].hex().upper()
+        return [StateUpdate(product_key, {"theme": payload[12]})]
+
+    if payload.startswith(b"Bcolor") and len(payload) >= 15:
+        product_key = payload[6:12].hex().upper()
+        return [
+            StateUpdate(
+                product_key,
+                {"rgb": (payload[12], payload[13], payload[14])},
+            )
+        ]
+
+    if payload.startswith(b"Bswitch") and len(payload) >= 14:
+        product_key = payload[7:13].hex().upper()
+        return [StateUpdate(product_key, {"power": payload[13] != 0})]
+
+    if payload.startswith(b"Bbright") and len(payload) >= 14:
+        product_key = payload[7:13].hex().upper()
+        return [StateUpdate(product_key, {"brightness": payload[13]})]
+
+    # Hub product online list: "ble" + count + per-product
+    # (6-byte MAC + 1 online byte). Seen on the local path in the app;
+    # handled here too so the same parser serves both transports.
+    if payload.startswith(b"ble") and len(payload) >= 4:
+        count = payload[3]
+        updates: list[StateUpdate] = []
+        for i in range(count):
+            off = 4 + i * 7
+            if off + 7 > len(payload):
+                break
+            product_key = payload[off : off + 6].hex().upper()
+            updates.append(
+                StateUpdate(product_key, {"online": payload[off + 6] != 0})
+            )
+        return updates
+
+    # --- ASCII reports that carry no state we track ----------------------
+    if payload.startswith((b"timer=", b"Htimer=", b"wifiv=", b"resetHUB", b"Log:")):
+        return []
+
+    # --- Direct-device ASCII reports (sender is the endpoint itself) -----
+    if payload.startswith(b"switch") and len(payload) >= 7:
+        return [StateUpdate(endpoint_key, {"power": payload[6] != 0})]
+
+    if payload.startswith(b"bright") and len(payload) >= 7:
+        return [StateUpdate(endpoint_key, {"brightness": payload[6]})]
+
+    if payload.startswith(b"mode") and len(payload) >= 5:
+        # The app files the "mode" report under "theme".
+        return [StateUpdate(endpoint_key, {"theme": payload[4]})]
+
+    # --- Direct binary frame ---------------------------------------------
+    if payload[0] == FRAME_HEADER:
+        updates = _binary_frame_updates(payload)
+        if updates:
+            return [StateUpdate(endpoint_key, updates)]
+        return []
+
+    return []

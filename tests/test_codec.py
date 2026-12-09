@@ -1,0 +1,241 @@
+"""Offline tests for the NOMA protocol codec, device model and parser.
+
+Plain python, no Home Assistant required:
+
+    python3 tests/test_codec.py
+
+Covers:
+  1. build_frame reproduces the app's frame algorithm byte-for-byte
+     (expected bytes constructed independently, by hand, in the test),
+     de-XOR round trip, and checksum verification.
+  2. A synthetic /device/searchlist response (one hub + two products of
+     different types + one Gen 1 device) parses into the right model.
+  3. A synthetic hub "Bdata" 0xA6 status frame parses into the right
+     power / dimmer / theme / effect / speed / RGB state.
+  4. The sendB hub wrapper produces the exact bytes the app produces.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parents[1]
+        / "custom_components"
+        / "noma_advanced_christmas"
+    ),
+)
+
+from protocol import (  # noqa: E402
+    build_frame,
+    dexor_frame,
+    normalize_mac,
+    parse_message,
+    parse_searchlist,
+    verify_frame,
+    wrap_sendb,
+)
+
+
+def test_frame_codec() -> None:
+    # Power-on frame with a fixed key, expected bytes built by hand from
+    # the app's algorithm:
+    #   D5 | len=4 | key | opcode^key | value^key | checksum | 5D
+    #   checksum = (1 - sum(len, key, opcode^key, value^key)) & 0xFF
+    key = 0x42
+    body = [4, key, 0xBD ^ key, 0x01 ^ key]
+    checksum = (1 - sum(body)) & 0xFF
+    expected = bytes([0xD5] + body + [checksum, 0x5D])
+    frame = build_frame(0xBD, b"\x01", key=key)
+    assert frame == expected, f"power frame mismatch: {frame.hex()} != {expected.hex()}"
+    assert len(frame) == 7
+
+    # Read-status frame with key 0: D5 03 00 A6 chk 5D,
+    # chk = (1 - (3 + 0 + 0xA6)) & 0xFF = 0x58.
+    read_frame = build_frame(0xA6, b"", key=0x00)
+    assert read_frame == bytes([0xD5, 0x03, 0x00, 0xA6, 0x58, 0x5D]), read_frame.hex()
+
+    # De-XOR round trip.
+    assert dexor_frame(frame) == (0xBD, b"\x01")
+    assert dexor_frame(read_frame) == (0xA6, b"")
+
+    # Checksum verification accepts good frames and rejects bad ones.
+    assert verify_frame(frame)
+    assert verify_frame(read_frame)
+    corrupted = bytearray(frame)
+    corrupted[-2] ^= 0xFF
+    assert not verify_frame(bytes(corrupted))
+    assert not verify_frame(b"\x00\x01\x02")
+
+    print("PASS test_frame_codec")
+
+
+def test_searchlist_model() -> None:
+    data = {
+        "devices": [
+            {
+                "mac": "A1B2C3D4E5F6",
+                "aws_name": "Hub",
+                "online": 1,
+                "brightness": 0,
+                "mode": 0,
+                "effect": 0,
+                "speed": 0,
+                "color": 0,
+                "aws_type": "0",
+                "sub": [
+                    {
+                        "mac": "112233445566",
+                        "aws_name": "Tree Strings",
+                        "online": 1,
+                        "brightness": 80,
+                        "mode": 11,
+                        "effect": 2,
+                        "speed": 5,
+                        "color": 0xFF1122,
+                        "aws_type": "50",
+                    },
+                    {
+                        "mac": "778899AABBCC",
+                        "aws_name": "Inflatable Trio",
+                        "online": 0,
+                        "brightness": 100,
+                        "mode": 4,
+                        "effect": 1,
+                        "speed": 3,
+                        "color": 0x00FF00,
+                        "aws_type": "8D",
+                    },
+                ],
+            },
+            {
+                "mac": "DDEEFF001122",
+                "aws_name": "Porch String",
+                "online": 1,
+                "brightness": 60,
+                "mode": 5,
+                "effect": 0,
+                "speed": 2,
+                "color": 0x0000FF,
+                "aws_type": "2A",
+            },
+        ]
+    }
+    devices = parse_searchlist(data)
+    assert len(devices) == 4, f"expected 4 devices, got {len(devices)}"
+    by_key = {d.key: d for d in devices}
+
+    hub = by_key["A1B2C3D4E5F6"]
+    assert hub.is_hub and hub.hub_mac is None and hub.online
+
+    tree = by_key["112233445566"]
+    assert not tree.is_hub
+    assert tree.hub_mac == "A1B2C3D4E5F6"
+    assert tree.endpoint_mac == "A1B2C3D4E5F6"
+    assert tree.type_code == "50"
+    assert tree.name == "Tree Strings"
+    assert tree.brightness == 80
+    assert tree.theme == 11  # searchlist "mode" is the theme id
+    assert tree.effect == 2
+    assert tree.speed == 5
+    assert tree.rgb == (0xFF, 0x11, 0x22)
+    assert tree.power is None  # power only comes from a status frame
+
+    trio = by_key["778899AABBCC"]
+    assert trio.type_code == "8D"
+    assert trio.online is False
+    assert trio.rgb == (0x00, 0xFF, 0x00)
+
+    gen1 = by_key["DDEEFF001122"]
+    assert not gen1.is_hub and gen1.hub_mac is None
+    assert gen1.endpoint_mac == "DDEEFF001122"
+    assert gen1.rgb == (0x00, 0x00, 0xFF)
+
+    print("PASS test_searchlist_model")
+
+
+def test_bdata_status() -> None:
+    hub_mac = "A1B2C3D4E5F6"
+    product_mac = "112233445566"
+    # Status payload after the 0xA6 opcode:
+    #   flags, dimmer, effect raw, speed, theme, unused, R, G, B
+    # flags=0x03 -> power on + motion on; effect raw 0 -> remapped to 2.
+    payload = bytes([0x03, 80, 0, 5, 11, 0, 255, 0, 0])
+    frame = build_frame(0xA6, payload, key=0x77)
+    message = b"Bdata" + bytes.fromhex(product_mac) + frame
+
+    updates = parse_message(hub_mac, message)
+    assert len(updates) == 1, updates
+    update = updates[0]
+    assert update.mac_key == normalize_mac(product_mac)
+    assert update.updates["power"] is True
+    assert update.updates["motion"] is True
+    assert update.updates["brightness"] == 80
+    assert update.updates["effect"] == 2  # raw 0 remapped to 2, like the app
+    assert update.updates["speed"] == 5
+    assert update.updates["theme"] == 11
+    assert update.updates["rgb"] == (255, 0, 0)
+
+    # Second frame: power off, effect raw 2 -> 1, speed 0 -> 1 (app rules).
+    payload2 = bytes([0x00, 0, 2, 0, 4, 0, 1, 2, 3])
+    frame2 = build_frame(0xA6, payload2, key=0x01)
+    updates2 = parse_message(hub_mac, b"Bdata" + bytes.fromhex(product_mac) + frame2)
+    assert updates2[0].updates["power"] is False
+    assert updates2[0].updates["effect"] == 1
+    assert updates2[0].updates["speed"] == 1
+    assert updates2[0].updates["rgb"] == (1, 2, 3)
+
+    print("PASS test_bdata_status")
+
+
+def test_sendb_wrap() -> None:
+    frame = build_frame(0xBD, b"\x01", key=0x42)
+    wrapped = wrap_sendb(frame, ["AABBCCDDEEFF"])
+    expected = b"sendB" + b"\x01" + bytes.fromhex("AABBCCDDEEFF") + frame
+    assert wrapped == expected, f"{wrapped.hex()} != {expected.hex()}"
+    # Lowercase MACs wrap identically.
+    assert wrap_sendb(frame, ["aabbccddeeff"]) == expected
+    print("PASS test_sendb_wrap")
+
+
+def test_ascii_and_safety() -> None:
+    # Direct ASCII reports.
+    updates = parse_message("DDEEFF001122", b"switch\x01")
+    assert updates[0].updates == {"power": True}
+    updates = parse_message("DDEEFF001122", b"bright\x3c")
+    assert updates[0].updates == {"brightness": 60}
+    updates = parse_message("DDEEFF001122", b"mode\x0b")
+    assert updates[0].updates == {"theme": 11}
+
+    # Hub-forwarded ASCII reports.
+    updates = parse_message(
+        "A1B2C3D4E5F6", b"Bswitch" + bytes.fromhex("112233445566") + b"\x00"
+    )
+    assert updates[0].mac_key == "112233445566"
+    assert updates[0].updates == {"power": False}
+    updates = parse_message(
+        "A1B2C3D4E5F6",
+        b"Bcolor" + bytes.fromhex("112233445566") + bytes([10, 20, 30]),
+    )
+    assert updates[0].updates == {"rgb": (10, 20, 30)}
+
+    # Garbage and state-free reports never crash and yield nothing.
+    assert parse_message("AABBCCDDEEFF", b"") == []
+    assert parse_message("AABBCCDDEEFF", b"\x00\xff\x10garbage") == []
+    assert parse_message("AABBCCDDEEFF", b"timer=1 8:0-0 9:0") == []
+    assert parse_message("AABBCCDDEEFF", b"Htimer=\x02whatever") == []
+    assert parse_message("AABBCCDDEEFF", b"Bdata\x01\x02") == []
+
+    print("PASS test_ascii_and_safety")
+
+
+if __name__ == "__main__":
+    test_frame_codec()
+    test_searchlist_model()
+    test_bdata_status()
+    test_sendb_wrap()
+    test_ascii_and_safety()
+    print("ALL TESTS PASSED")
