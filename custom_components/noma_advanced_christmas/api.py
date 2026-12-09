@@ -408,7 +408,17 @@ class NomaMqttClient:
                 pass
             self._client = None
 
+        client_kwargs: dict[str, Any] = {}
+        # paho-mqtt 2.x (the version Home Assistant ships and pins in its
+        # package constraints) wants an explicit callback API version.
+        # VERSION1 keeps the 1.x callback signatures used by the handlers
+        # below. The guard keeps paho 1.x working too.
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            client_kwargs["callback_api_version"] = (
+                mqtt.CallbackAPIVersion.VERSION1
+            )
         client = mqtt.Client(
+            **client_kwargs,
             client_id=str(uuid.uuid4()),
             transport="websockets",
             protocol=mqtt.MQTTv311,

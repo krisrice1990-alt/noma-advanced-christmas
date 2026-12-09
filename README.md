@@ -40,7 +40,7 @@ controlled. It was built from a careful study of the official app
 
 ### Manual copy (used for the first test installs)
 
-1. Download `noma-advanced-christmas-v0.1.0.zip` and unzip it.
+1. Download `noma-advanced-christmas-v0.1.1.zip` and unzip it.
 2. Copy the `custom_components` folder into your Home Assistant
    **config** folder, merging with the `custom_components` folder that
    may already be there. You should end up with
@@ -57,7 +57,7 @@ controlled. It was built from a careful study of the official app
    **NOMA Advanced Christmas**.
 3. Restart Home Assistant and add the integration as above.
 
-## Notes and limits (v0.1.0)
+## Notes and limits (v0.1.1)
 
 - **Colour:** the app sets solid colours by theme, so picking an exact
   RGB colour in HA picks the nearest solid-colour theme. The 39 named
