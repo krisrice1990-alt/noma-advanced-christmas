@@ -1,0 +1,113 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+import json
+from pathlib import Path
+import pytest
+from custom_components.noma_advanced_christmas.config_flow import (
+    NomaConfigFlow,
+    NomaOptionsFlow,
+)
+from custom_components.noma_advanced_christmas.providers import CHRISTMAS, IQ
+from custom_components.noma_advanced_christmas.api import NomaAuthError
+
+
+def setup():
+    entry = SimpleNamespace(
+        entry_id="existing",
+        domain="noma_advanced_christmas",
+        options={"keep": "setting"},
+        data={"email": "c@example.invalid", "password": "old-secret"},
+    )
+    manager = SimpleNamespace(
+        async_get_known_entry=Mock(return_value=entry),
+        async_entries=Mock(return_value=[entry]),
+        async_update_entry=Mock(),
+        async_schedule_reload=Mock(),
+    )
+    f = NomaOptionsFlow()
+    f.hass = SimpleNamespace(config_entries=manager)
+    f.handler = entry.entry_id
+    f.async_show_menu = Mock(side_effect=lambda **kwargs: kwargs)
+    f.async_show_form = Mock(side_effect=lambda **kwargs: kwargs)
+    f.async_create_entry = Mock(side_effect=lambda **kwargs: kwargs)
+    f._validate_provider = AsyncMock()
+    f._validate_one = AsyncMock()
+    return f, entry, manager
+
+
+@pytest.mark.asyncio
+async def test_configure_registered_as_native_options_flow():
+    assert isinstance(NomaConfigFlow.async_get_options_flow(None), NomaOptionsFlow)
+    f, entry, manager = setup()
+    result = await f.async_step_init()
+    assert result["step_id"] == "init"
+    assert result["menu_options"] == ["christmas", "iq", "both"]
+    assert f._target_entry is entry
+    manager.async_update_entry.assert_not_called()
+    manager.async_schedule_reload.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_configure_saves_same_entry_and_keeps_options():
+    f, entry, manager = setup()
+    await f.async_step_init()
+    await f.async_step_christmas()
+    result = await f.async_step_credentials(
+        {"email": "c@example.invalid", "password": "new-secret"}
+    )
+    assert manager.async_update_entry.call_args.args[0] is entry
+    assert (
+        manager.async_update_entry.call_args.kwargs["data"]["password"] == "new-secret"
+    )
+    manager.async_schedule_reload.assert_called_once_with("existing")
+    assert result == {"title": "", "data": {"keep": "setting"}}
+    assert "secret" not in str(result)
+
+
+@pytest.mark.asyncio
+async def test_invalid_login_and_cancel_do_not_change_saved_data():
+    f, entry, manager = setup()
+    await f.async_step_init()
+    f._validate_provider.side_effect = NomaAuthError("rejected")
+    result = await f.async_step_christmas(
+        {"email": "c@example.invalid", "password": "wrong"}
+    )
+    assert result["errors"] == {"base": "invalid_auth"}
+    manager.async_update_entry.assert_not_called()
+    manager.async_schedule_reload.assert_not_called()
+    assert entry.data["password"] == "old-secret"
+
+
+@pytest.mark.asyncio
+async def test_configure_both_separate_saves_once_after_both_logins():
+    f, entry, manager = setup()
+    await f.async_step_init()
+    await f.async_step_both({"shared_credentials": False})
+    await f.async_step_christmas_credentials(
+        {"email": "c@example.invalid", "password": "christmas-secret"}
+    )
+    manager.async_update_entry.assert_not_called()
+    await f.async_step_iq_credentials(
+        {"email": "i@example.invalid", "password": "iq-secret"}
+    )
+    data = manager.async_update_entry.call_args.kwargs["data"]
+    assert data["password"] == "christmas-secret" and data["iq_password"] == "iq-secret"
+    assert data["detected_providers"] == [CHRISTMAS, IQ]
+    manager.async_update_entry.assert_called_once()
+    manager.async_schedule_reload.assert_called_once()
+
+
+def test_options_steps_have_translations():
+    path = (
+        Path(__file__).parents[1]
+        / "custom_components/noma_advanced_christmas/strings.json"
+    )
+    options = json.loads(path.read_text())["options"]
+    assert set(options["step"]) == {
+        "init",
+        "both",
+        "credentials",
+        "christmas_credentials",
+        "iq_credentials",
+    }
+    assert options["error"]["invalid_auth_iq"]
