@@ -4,7 +4,10 @@ from homeassistant.core import callback
 
 
 def setup_entities(hass, entry, add_entities, factory):
-    coordinator = entry.runtime_data
+    runtime = entry.runtime_data
+    coordinator = (
+        runtime.coordinators["noma_iq"] if hasattr(runtime, "coordinators") else runtime
+    )
     seen = set()
 
     @callback

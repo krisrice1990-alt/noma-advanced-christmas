@@ -18,7 +18,14 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN
 from .coordinator import NomaCoordinator
 
-REDACT_CONFIG_KEYS = {CONF_EMAIL, CONF_PASSWORD, "access_token", "refresh_token"}
+REDACT_CONFIG_KEYS = {
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    "iq_email",
+    "iq_password",
+    "access_token",
+    "refresh_token",
+}
 
 
 def _mask_mac(mac_key: str) -> str:
@@ -34,6 +41,19 @@ async def async_get_config_entry_diagnostics(
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
     from .providers import is_iq
 
+    if hasattr(coordinator, "coordinators"):
+        return {
+            "provider": "auto",
+            "services": {
+                provider: {
+                    "status": status,
+                    "device_count": len(coordinator.coordinators[provider].data or {})
+                    if provider in coordinator.coordinators
+                    else 0,
+                }
+                for provider, status in coordinator.status.items()
+            },
+        }
     if is_iq(entry):
         return {
             "provider": "noma_iq",

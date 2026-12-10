@@ -14,14 +14,20 @@ def flow():
     f.async_create_entry = Mock(side_effect=lambda **kwargs: kwargs)
     f.async_set_unique_id = AsyncMock()
     f._abort_if_unique_id_configured = Mock()
+    f._async_current_entries = Mock(return_value=[])
     return f
 
 
 @pytest.mark.asyncio
-async def test_family_menu():
+async def test_service_selection_is_explicit():
     f = flow()
     await f.async_step_user()
-    assert f.async_show_menu.call_args.kwargs["menu_options"] == ["christmas", "iq"]
+    assert f.async_show_menu.call_args.kwargs["menu_options"] == [
+        "christmas",
+        "iq",
+        "both",
+    ]
+    f.async_show_form.assert_not_called()
 
 
 @pytest.mark.asyncio

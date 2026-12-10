@@ -17,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import NomaClient
 from .const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
 from .coordinator import NomaCoordinator
-from .providers import is_iq
+from .providers import is_iq, CONF_PROVIDER, AUTO, CHRISTMAS, credentials
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,11 +37,36 @@ IQ_PLATFORMS = [
 
 
 def platforms_for(entry):
+    if entry.data.get(CONF_PROVIDER) == AUTO:
+        return list(dict.fromkeys([*PLATFORMS, *IQ_PLATFORMS]))
     return IQ_PLATFORMS if is_iq(entry) else PLATFORMS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up NOMA Advanced Christmas from a config entry."""
+    if entry.data.get(CONF_PROVIDER) == AUTO:
+        from .automatic import AutomaticAccount
+        from .iq.setup import setup_coordinator
+
+        async def factory(provider):
+            if provider == CHRISTMAS:
+                return await setup_christmas(hass, entry)
+            return await setup_coordinator(hass, entry)
+
+        runtime = AutomaticAccount(hass, entry, factory)
+        try:
+            await runtime.start()
+            entry.runtime_data = runtime
+            hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
+            await hass.config_entries.async_forward_entry_setups(
+                entry, platforms_for(entry)
+            )
+        except Exception:
+            hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+            await runtime.async_shutdown()
+            raise
+        runtime.start_retry()
+        return True
     if is_iq(entry):
         from .iq.setup import setup_coordinator
 
@@ -55,27 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.async_shutdown()
             raise
         return True
-    session = async_get_clientsession(hass)
-    client = NomaClient(
-        session,
-        entry.data[CONF_EMAIL],
-        entry.data[CONF_PASSWORD],
-    )
-    coordinator = NomaCoordinator(hass, client, entry)
-
-    # First refresh logs in and fetches the device list; it raises
-    # ConfigEntryAuthFailed / ConfigEntryNotReady on failure.
-    await coordinator.async_config_entry_first_refresh()
-
-    # The client owns MQTT retries, including a failed first connection.
-    # Entities remain unavailable until MQTT connects; REST is discovery only.
-    try:
-        await client.async_start_mqtt()
-    except Exception:  # noqa: BLE001 - never fail setup over MQTT
-        _LOGGER.exception(
-            "NOMA MQTT initial connect failed; continuing with cloud poll only"
-        )
-
+    coordinator = await setup_christmas(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -88,8 +93,32 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     if unload_ok:
         coordinator: NomaCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
-        if is_iq(entry):
+        if is_iq(entry) or entry.data.get(CONF_PROVIDER) == AUTO:
             await coordinator.async_shutdown()
         else:
             await coordinator.client.async_stop()
     return unload_ok
+
+
+async def setup_christmas(hass, entry):
+    session = async_get_clientsession(hass)
+    email, password = credentials(entry.data, CHRISTMAS)
+    client = NomaClient(session, email, password)
+    coordinator = NomaCoordinator(hass, client, entry)
+
+    # First refresh logs in and fetches the device list; it raises
+    # ConfigEntryAuthFailed / ConfigEntryNotReady on failure.
+    from .providers import first_refresh
+
+    await first_refresh(coordinator, entry)
+
+    # The client owns MQTT retries, including a failed first connection.
+    # Entities remain unavailable until MQTT connects; REST is discovery only.
+    try:
+        await client.async_start_mqtt()
+    except Exception:  # noqa: BLE001 - never fail setup over MQTT
+        _LOGGER.exception(
+            "NOMA MQTT initial connect failed; continuing with cloud poll only"
+        )
+
+    return coordinator

@@ -8,8 +8,8 @@ The combined integration is available as a beta release. Review the validation l
 2. For a published release, download `noma-cloud.zip` and extract its contents into `/config/custom_components/noma_advanced_christmas`. The ZIP has `manifest.json` at its root, as required by HACS. When testing a source branch instead, copy its entire `custom_components/noma_advanced_christmas` directory into your configuration's `custom_components` directory. Keep that directory name unchanged.
 3. Restart Home Assistant to load the newly installed Python code.
 4. Go to Settings → Devices & services → Add integration → **NOMA Cloud**.
-5. Choose the app family, then sign in using that app's email and password. Advanced Christmas and iQ have separate app accounts.
-6. Add a second entry if you use both families.
+5. Choose Advanced Christmas only, NOMA iQ only, or Both services.
+6. For both, choose whether to share credentials. If shared, enter one login that works in both apps; otherwise enter the separate Christmas and iQ logins. Both accounts are stored in one integration entry.
 
 ## Existing Advanced Christmas installation
 
@@ -24,3 +24,7 @@ There is no automatic migration from the standalone `nomaiq` domain. Disable tha
 If credentials are rejected, use the integration's reauthentication prompt for that account. Normal network failures are retried. Unplugged devices may show unavailable; do not delete or re-pair them merely because they are powered off.
 
 After adding hardware, verify each actual control against the device. The iQ suite was validated without a live account; successful automated tests do not establish physical operation.
+
+## Reconfiguring an existing account
+
+Existing entries retain their original service selection. Reconfigure offers the same service/shared/separate choices as new setup, while preserving the entry and entity identifiers. Another entry already using a selected service/account is blocked rather than silently merged. Reauthentication of a separate-login entry asks for each original app account's credentials and keeps the same entry.

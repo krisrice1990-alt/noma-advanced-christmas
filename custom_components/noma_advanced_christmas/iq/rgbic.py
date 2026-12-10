@@ -33,7 +33,7 @@ def effects(device):
                 continue
             try:
                 data = json.loads(raw)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 continue
             if (
                 not isinstance(data, dict)

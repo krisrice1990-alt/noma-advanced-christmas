@@ -12,8 +12,10 @@
 ## What It Does
 
 NOMA Cloud brings NOMA Advanced Christmas and NOMA iQ devices into Home Assistant.
-Choose the app that manages your devices during setup, then sign in with that
-app's account. Add both product lines if you use both apps.
+Choose **Advanced Christmas only**, **NOMA iQ only**, or **Both services**.
+For both services, choose one shared login or enter separate app logins.
+Both accounts can live in one Home Assistant integration entry, with independent
+sessions and credentials for each service.
 
 Advanced Christmas uses the app's cloud service for discovery and live MQTT
 updates. NOMA iQ uses the Ayla cloud service and refreshes device state every
@@ -34,7 +36,10 @@ updates. NOMA iQ uses the Ayla cloud service and refreshes device state every
   and door/window and leak sensors.
 - Controls created from the device's reported model and properties; write
   controls require properties the cloud reports as writable.
-- Separate account entries for Advanced Christmas and iQ, even with the same email.
+- Explicit service selection: connect Christmas, iQ, or both.
+- Optional shared credentials, or two separately validated app logins in one entry.
+- A single-service selection never signs into the unselected service.
+- Temporary service outages retry in the background without unloading the other service.
 - Automatic MQTT recovery and serialized iQ session renewal.
 - Existing Advanced Christmas account and entity identifiers preserved.
 - No device-control writes during discovery, startup or reload.
@@ -83,10 +88,24 @@ versions for this repository in HACS to select a beta.
 
 ## Setup
 
-1. Choose **NOMA Advanced Christmas** or **NOMA iQ**.
-2. Enter the email and password for that app account.
-3. Allow device discovery to finish.
-4. Add another integration entry for the other product line if needed.
+1. Select **Advanced Christmas only**, **NOMA iQ only**, or **Both services**.
+2. For one service, enter that app account's email and password.
+3. For both services, choose whether the two accounts share the same email and
+   password. Shared credentials are entered once and must authenticate with
+   both selected services.
+4. If the accounts use different emails or passwords, turn off the shared-login
+   option. Enter the **Advanced Christmas login**, then the **NOMA iQ login**.
+   Each login is validated separately before the single combined entry is saved.
+
+If one service rejects shared credentials, setup identifies that service rather
+than silently leaving it out. Choose separate logins or connect only the service
+you use. After setup, a temporary outage on one service retries with backoff while
+the other stays connected.
+
+Existing entries retain their original service selection and entity IDs.
+**Reconfigure** offers the same service and credential choices. Duplicate
+service/account entries are blocked; existing separate entries are not silently
+merged or removed.
 
 ### Advanced Christmas Controls
 
@@ -115,8 +134,9 @@ See [installation and migration](INSTALL.md).
 
 **Sign-in fails**
 
-Confirm that you selected the app that owns the devices and entered its app
-credentials. Use Home Assistant's reauthentication prompt if the password changed.
+Confirm the credentials work in each selected app. If both apps use different
+passwords, choose separate logins. Matching email addresses do not create a shared
+vendor account. Use Home Assistant's reauthentication prompt if a password changed.
 
 **A device is unavailable**
 

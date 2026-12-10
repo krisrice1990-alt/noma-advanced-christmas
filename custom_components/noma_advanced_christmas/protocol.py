@@ -225,7 +225,7 @@ def _opt_int(value: Any) -> Optional[int]:
         if value is None:
             return None
         return int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

@@ -16,7 +16,10 @@ def make_transport(hass, email, password):
 
 
 async def setup_coordinator(hass, entry):
-    transport = make_transport(hass, entry.data["email"], entry.data["password"])
+    from ..providers import credentials, IQ
+
+    email, password = credentials(entry.data, IQ)
+    transport = make_transport(hass, email, password)
     try:
         await transport.authenticate()
     except NomaAuthError as err:
@@ -24,5 +27,7 @@ async def setup_coordinator(hass, entry):
     except NomaError as err:
         raise ConfigEntryNotReady(str(err)) from err
     coordinator = NomaIQDataUpdateCoordinator(hass, entry, transport)
-    await coordinator.async_config_entry_first_refresh()
+    from ..providers import first_refresh
+
+    await first_refresh(coordinator, entry)
     return coordinator
