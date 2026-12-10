@@ -2,7 +2,7 @@
 
 <img src="custom_components/noma_advanced_christmas/brand/logo.png" alt="NOMA Cloud" width="520">
 
-[![HACS Custom](https://img.shields.io/badge/HACS-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://github.com/hacs/integration)
+[![Marketplace Custom](https://img.shields.io/badge/MARKETPLACE-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/integrations/marketplace/)
 [![Home Assistant Custom Integration](https://img.shields.io/badge/HOME%20ASSISTANT-CUSTOM%20INTEGRATION-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/)
 [![Latest release](https://img.shields.io/github/v/release/krisrice1990-alt/noma-cloud?include_prereleases&style=for-the-badge&logo=github&logoColor=white&label=RELEASE&labelColor=555555&color=22C55E)](https://github.com/krisrice1990-alt/noma-cloud/releases)
 [![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/noma-cloud/total?style=for-the-badge&logo=github&logoColor=white&label=DOWNLOADS&labelColor=555555&color=8A2BE2)](https://github.com/krisrice1990-alt/noma-cloud/releases)
@@ -63,19 +63,29 @@ automations are not implemented.
 
 ## Installation
 
-### HACS
+### Marketplace
 
-[![Open your Home Assistant instance and add this repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=krisrice1990-alt&repository=noma-cloud&category=integration)
+[![Open your Home Assistant instance and add this repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=krisrice1990-alt&repository=noma-cloud&category=integration)
 
-1. Open **HACS** in Home Assistant.
-2. Add `https://github.com/krisrice1990-alt/noma-cloud` as a custom repository
-   in the **Integration** category.
-3. Download **NOMA Cloud** and restart Home Assistant when HACS asks.
-4. Go to **Settings > Devices & services > Add integration** and select
-   **NOMA Cloud**.
+1. Open **Settings > Marketplace** in Home Assistant.
+2. Select **Add from link** and enter
+   `https://github.com/krisrice1990-alt/noma-cloud`.
+3. Select **Add**. If a content type is requested, choose **Integration**.
+4. Open **NOMA Cloud** and select **Install**. Connect GitHub if the Marketplace
+   requests it for this custom repository.
+5. Follow the integration setup flow after installation. If Home Assistant asks
+   for a restart, restart first, then select **NOMA Cloud** under
+   **Settings > Devices & services > Add integration**.
 
-HACS downloads the published `noma-cloud.zip` release asset, so its downloads
-are included in GitHub's release download count.
+The Marketplace downloads the published `noma-cloud.zip` release asset, so its
+downloads are included in GitHub's release download count.
+
+### Pre-releases
+
+The combined integration is currently available as a beta. To see beta versions,
+open its repository device under **Settings > Devices & services > Marketplace**,
+enable the disabled diagnostic **Pre-release** entity, then turn its switch on.
+The Marketplace will then offer prereleases for NOMA Cloud.
 
 ### Manual
 
@@ -88,9 +98,6 @@ Extract its contents into:
 
 `manifest.json` should be directly inside that directory. Restart Home Assistant,
 then add **NOMA Cloud** from **Settings > Devices & services > Add integration**.
-
-The combined integration is available as a beta release. Enable prerelease
-versions for this repository in HACS to select a beta.
 
 ## Setup
 
@@ -127,7 +134,7 @@ require a known current state before issuing the app's toggle command.
 
 ## Updating
 
-Update through HACS and restart Home Assistant when prompted. Existing Advanced
+Update through the Marketplace and restart Home Assistant when prompted. Existing Advanced
 Christmas entries do not need to be removed or added again. The internal folder
 and domain stay `noma_advanced_christmas` to preserve existing installations.
 
