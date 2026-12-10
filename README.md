@@ -154,6 +154,30 @@ retried; unplugged devices do not need to be deleted or paired again.
 Check [model coverage](docs/model-coverage.md). Controls require matching reported
 properties, and not every function in the official app is implemented.
 
+## Credits And Attribution
+
+NOMA Cloud builds on [Kris Rice's original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
+
+| Project / contributor | Contribution or reference used |
+| --- | --- |
+| [mnfjorge/hacs-nomaiq](https://github.com/mnfjorge/hacs-nomaiq) | Base for the iQ integration, including its original garage-door and light support. |
+| [tszulc/hacs-nomaiq](https://github.com/tszulc/hacs-nomaiq) | Device snapshots, coordinator structure, and humidity-device patterns consulted and adapted for the iQ backend. |
+| [bains9/hacs-nomaiq](https://github.com/bains9/hacs-nomaiq) | Reference for ceiling-fan controls, fan-light white-temperature indices, and paired watering-zone switches. |
+| [infovirtuel/hacs-nomaiq](https://github.com/infovirtuel/hacs-nomaiq) | Color-light implementation reference. NOMA Cloud's RGB encoding was checked independently against the app. |
+| [lyntoo/ha-noma-iq](https://github.com/lyntoo/ha-noma-iq) | Reference for air-conditioner models, operating modes, and fan-speed mappings. |
+| [williamcadev/hacs-nomaiq](https://github.com/williamcadev/hacs-nomaiq) and [upstream PR #5](https://github.com/mnfjorge/hacs-nomaiq/pull/5) | Reference for door/window contact state and battery properties. |
+| [goofee76/hacs-nomaiq](https://github.com/goofee76/hacs-nomaiq) | Dehumidifier implementation consulted to corroborate property mappings. |
+| [gravyflex/noma-iq-homeassistant](https://github.com/gravyflex/noma-iq-homeassistant) | Dehumidifier controls, modes, and alarm-property reference. |
+| [M-underscore-at/hacs-nomaiq](https://github.com/M-underscore-at/hacs-nomaiq) | Additional humidifier, dehumidifier, and property-driven switch implementation reviewed during the model audit. |
+| [rewardone/ayla-iot-unofficial](https://github.com/rewardone/ayla-iot-unofficial) | Ayla cloud client library used by NOMA Cloud's iQ backend. |
+
+A reference credit does not mean every feature or implementation from that project
+was copied. The original iQ base is GPL-3.0; this repository includes the
+[GPL-3.0 license](LICENSE). See [detailed attribution and inspected commits](docs/attribution.md)
+for provenance, and [brand artwork sources](custom_components/noma_advanced_christmas/brand/SOURCE.md)
+for the logo. Vendor apps were studied for interoperability; their proprietary
+source code and APKs are not distributed in this repository.
+
 ## Support
 
 [Report an issue](https://github.com/krisrice1990-alt/noma-cloud/issues) with your
