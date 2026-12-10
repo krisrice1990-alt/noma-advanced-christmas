@@ -16,8 +16,11 @@ controlled. It was built from a careful study of the official app
 ## What you get
 
 - One **light** entity per light/product: on/off, brightness, colour,
-  and the app's 39 themes as HA effects (Christmas LightShow, Rainbow
-  Wave, Pure White, Halloween, …).
+  and the app's 44 programmes as HA effects (Christmas LightShow,
+  Rainbow Wave, Frozen Fire, Red, Warm White, Halloween, …) — the
+  programme list and the byte sent for each one are the app's own.
+- One **animation** select entity per product (Steady / Glimmer /
+  Chasing, the app's separate animation-mode choice).
 - One **speed** number entity per product (animation speed).
 - Hubs appear as devices in Home Assistant, with their products
   attached under them. Gen 1 lights appear as their own devices.
@@ -40,7 +43,7 @@ controlled. It was built from a careful study of the official app
 
 ### Manual copy (used for the first test installs)
 
-1. Download `noma-advanced-christmas-v0.1.1.zip` and unzip it.
+1. Download `noma-advanced-christmas-v0.2.0.zip` and unzip it.
 2. Copy the `custom_components` folder into your Home Assistant
    **config** folder, merging with the `custom_components` folder that
    may already be there. You should end up with
@@ -57,11 +60,12 @@ controlled. It was built from a careful study of the official app
    **NOMA Advanced Christmas**.
 3. Restart Home Assistant and add the integration as above.
 
-## Notes and limits (v0.1.1)
+## Notes and limits (v0.2.0)
 
-- **Colour:** the app sets solid colours by theme, so picking an exact
-  RGB colour in HA picks the nearest solid-colour theme. The 39 named
-  themes under **Effects** are exact.
+- **Colour:** the app sets solid colours by programme, so picking an
+  exact RGB colour in HA picks the nearest solid-colour programme.
+  The 44 named programmes under **Effects** are exact: each one sends
+  the same programme byte the app sends for it.
 - **Per-bulb / DIY colours** from the app are not supported yet.
 - **Timers** set inside the app keep working; HA timers/automations can
   be used as well.

@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -21,8 +22,22 @@ async def async_setup_entry(
 ) -> None:
     """Set up NOMA speed numbers from a config entry."""
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    registry = dr.async_get(hass)
+    hub_ids: dict[str, str] = {}
+    for device in coordinator.data.values():
+        if device.hub_mac:
+            hub_entry = registry.async_get_device(
+                identifiers={(DOMAIN, normalize_mac(device.hub_mac))}
+            )
+            if hub_entry is not None:
+                hub_ids[normalize_mac(device.hub_mac)] = hub_entry.id
+
     entities = [
-        NomaSpeed(coordinator, device)
+        NomaSpeed(
+            coordinator,
+            device,
+            hub_ids.get(normalize_mac(device.hub_mac)) if device.hub_mac else None,
+        )
         for device in coordinator.data.values()
         if not device.is_hub
     ]
@@ -39,21 +54,28 @@ class NomaSpeed(CoordinatorEntity[NomaCoordinator], NumberEntity):
     _attr_name = "Speed"
     _attr_icon = "mdi:speedometer"
 
-    def __init__(self, coordinator: NomaCoordinator, device: NomaDevice) -> None:
+    def __init__(
+        self,
+        coordinator: NomaCoordinator,
+        device: NomaDevice,
+        hub_device_id: str | None = None,
+    ) -> None:
         super().__init__(coordinator, context=device.key)
         self._key = device.key
         self._attr_unique_id = f"{device.key}_speed"
-        info = DeviceInfo(
-            identifiers={(DOMAIN, device.key)},
-            name=device.name or f"NOMA {device.key[-4:]}",
-            manufacturer="Gemmy",
-            model=f"NOMA Advanced (type {device.type_code})"
+        info_kwargs: dict = {
+            "identifiers": {(DOMAIN, device.key)},
+            "name": device.name or f"NOMA {device.key[-4:]}",
+            "manufacturer": "Gemmy",
+            "model": f"NOMA Advanced (type {device.type_code})"
             if device.type_code
             else "NOMA Advanced",
-        )
-        if device.hub_mac:
-            info["via_device"] = (DOMAIN, normalize_mac(device.hub_mac))
-        self._attr_device_info = info
+        }
+        if device.hub_mac and hub_device_id:
+            info_kwargs["via_device_id"] = hub_device_id
+        elif device.hub_mac:
+            info_kwargs["via_device"] = (DOMAIN, normalize_mac(device.hub_mac))
+        self._attr_device_info = DeviceInfo(**info_kwargs)
 
     @property
     def _device(self) -> NomaDevice | None:

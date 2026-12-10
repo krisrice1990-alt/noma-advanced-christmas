@@ -26,18 +26,28 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, THEME_ID_BY_NAME, THEME_NAMES, THEME_RGB
+from .const import (
+    DOMAIN,
+    EFFECT_MODE_NAMES,
+    SOLID_THEME_IDS,
+    THEME_ID_BY_NAME,
+    THEME_NAMES,
+    THEME_RGB,
+)
 from .coordinator import NomaCoordinator
-from .protocol import NomaDevice
+from .protocol import NomaDevice, normalize_mac
 
 _LOGGER = logging.getLogger(__name__)
 
+# In HA the light's "effect" is the app's programme (Christmas
+# LightShow, Rainbow Wave, Red, Warm White, ...). The app's separate
+# Steady/Glimmer/Chasing animation mode is a select entity.
 EFFECT_LIST = [THEME_NAMES[tid] for tid in sorted(THEME_NAMES)]
 
 
 def _nearest_theme_id(rgb: tuple[int, int, int]) -> int:
-    """Map an RGB colour to the closest solid-colour app theme."""
-    best_id = 4
+    """Map an RGB colour to the closest solid-colour programme byte."""
+    best_id = 8  # Pure White
     best_dist = None
     for theme_id, theme_rgb in THEME_RGB.items():
         dist = sum((a - b) ** 2 for a, b in zip(rgb, theme_rgb))
@@ -55,22 +65,29 @@ async def async_setup_entry(
     """Set up NOMA lights from a config entry."""
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
 
-    # Register hub devices so products can hang off them via via_device.
+    # Register hub devices first so products can link to them with
+    # via_device_id (the current HA device-registry form).
     from homeassistant.helpers import device_registry as dr
 
     registry = dr.async_get(hass)
+    hub_ids: dict[str, str] = {}
     for device in coordinator.data.values():
         if device.is_hub:
-            registry.async_get_or_create(
+            hub_entry = registry.async_get_or_create(
                 config_entry_id=entry.entry_id,
                 identifiers={(DOMAIN, device.key)},
                 name=device.name or "NOMA Hub",
                 manufacturer="Gemmy",
                 model="NOMA Advanced Smart 2.0 Hub",
             )
+            hub_ids[device.key] = hub_entry.id
 
     entities = [
-        NomaLight(coordinator, device)
+        NomaLight(
+            coordinator,
+            device,
+            hub_ids.get(normalize_mac(device.hub_mac)) if device.hub_mac else None,
+        )
         for device in coordinator.data.values()
         if not device.is_hub
     ]
@@ -87,23 +104,28 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
     _attr_has_entity_name = True
     _attr_name = None  # use the device name
 
-    def __init__(self, coordinator: NomaCoordinator, device: NomaDevice) -> None:
+    def __init__(
+        self,
+        coordinator: NomaCoordinator,
+        device: NomaDevice,
+        hub_device_id: str | None = None,
+    ) -> None:
         super().__init__(coordinator, context=device.key)
         self._key = device.key
         self._attr_unique_id = device.key
-        info = DeviceInfo(
-            identifiers={(DOMAIN, device.key)},
-            name=device.name or f"NOMA {device.key[-4:]}",
-            manufacturer="Gemmy",
-            model=f"NOMA Advanced (type {device.type_code})"
+        info_kwargs: dict = {
+            "identifiers": {(DOMAIN, device.key)},
+            "name": device.name or f"NOMA {device.key[-4:]}",
+            "manufacturer": "Gemmy",
+            "model": f"NOMA Advanced (type {device.type_code})"
             if device.type_code
             else "NOMA Advanced",
-        )
-        if device.hub_mac:
-            from .protocol import normalize_mac
-
-            info["via_device"] = (DOMAIN, normalize_mac(device.hub_mac))
-        self._attr_device_info = info
+        }
+        if device.hub_mac and hub_device_id:
+            info_kwargs["via_device_id"] = hub_device_id
+        elif device.hub_mac:
+            info_kwargs["via_device"] = (DOMAIN, normalize_mac(device.hub_mac))
+        self._attr_device_info = DeviceInfo(**info_kwargs)
 
     @property
     def _device(self) -> NomaDevice | None:
@@ -134,7 +156,21 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
         device = self._device
-        return device.rgb if device else None
+        if device is None:
+            return None
+        # Programme 46 is the app's custom-colour state: the device
+        # reports the actual RGB it is showing.
+        if device.theme == 46:
+            return device.rgb
+        # For a solid-colour programme, show the colour the device
+        # reports; fall back to the programme's own colour when the
+        # device has not reported one (or reported black).
+        if device.theme in SOLID_THEME_IDS:
+            if device.rgb and device.rgb != (0, 0, 0):
+                return device.rgb
+            return THEME_RGB.get(device.theme)
+        # LightShows and multi-colour programmes have no single colour.
+        return None
 
     @property
     def effect(self) -> str | None:
@@ -158,8 +194,12 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
             attrs["hub"] = normalize_mac(device.hub_mac)
         if device.speed is not None:
             attrs["speed"] = device.speed
+        if device.theme is not None:
+            attrs["programme"] = device.theme
         if device.effect is not None:
-            attrs["lightshow_effect"] = device.effect
+            attrs["animation_mode"] = EFFECT_MODE_NAMES.get(
+                device.effect, device.effect
+            )
         if device.motion is not None:
             attrs["motion"] = device.motion
         # Airblown extras appear once a 0xAC status frame has been seen.
@@ -188,8 +228,8 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
                     client.set_theme, device, theme_id
                 )
         if ATTR_RGB_COLOR in kwargs:
-            # v0.1: the app sets solid colours by theme id, so map the
-            # requested colour to the nearest solid-colour theme.
+            # The app sets solid colours by programme byte, so map the
+            # requested colour to the nearest solid-colour programme.
             theme_id = _nearest_theme_id(tuple(kwargs[ATTR_RGB_COLOR]))
             await self.hass.async_add_executor_job(
                 client.set_theme, device, theme_id

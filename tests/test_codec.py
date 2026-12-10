@@ -29,6 +29,14 @@ sys.path.insert(
     ),
 )
 
+from const import (  # noqa: E402
+    EFFECT_MODE_NAMES,
+    EFFECT_MODE_RAW,
+    OP_COMBO,
+    SOLID_THEME_IDS,
+    THEME_NAMES,
+    THEME_RGB,
+)
 from protocol import (  # noqa: E402
     build_frame,
     dexor_frame,
@@ -130,6 +138,7 @@ def test_searchlist_model() -> None:
 
     hub = by_key["A1B2C3D4E5F6"]
     assert hub.is_hub and hub.hub_mac is None and hub.online
+    assert hub.rgb is None  # colour 0 in the snapshot means "no colour"
 
     tree = by_key["112233445566"]
     assert not tree.is_hub
@@ -232,10 +241,56 @@ def test_ascii_and_safety() -> None:
     print("PASS test_ascii_and_safety")
 
 
+def test_programme_map() -> None:
+    # The programme byte -> name map is the app's own programme list
+    # (MainActivity.K6, displayed as K6[byte - 1]). v0.1.x wrongly used
+    # the strings.xml theme01..39 numbering, which sent the wrong
+    # programme for almost every colour.
+    assert len(THEME_NAMES) == 44
+    assert THEME_NAMES[1] == "Christmas LightShow"
+    assert THEME_NAMES[2] == "Rainbow Wave"
+    assert THEME_NAMES[3] == "Frozen Fire"  # v0.1.x called byte 3 "Multi"
+    assert THEME_NAMES[4] == "Multichange"
+    assert THEME_NAMES[5] == "Colour Frenzy"
+    assert THEME_NAMES[6] == "Cool White"
+    assert THEME_NAMES[7] == "Warm White"
+    assert THEME_NAMES[8] == "Pure White"
+    assert THEME_NAMES[13] == "Red"  # v0.1.x sent byte 11 for Red
+    assert THEME_NAMES[21] == "Blue"
+    assert THEME_NAMES[34] == "Red & White"
+    assert THEME_NAMES[35] == "Red & Green"
+    assert THEME_NAMES[36] == "White & Blue"
+    assert THEME_NAMES[37] == "Red, White & Chartreuse"
+    assert THEME_NAMES[44] == "Classic Multi Colour"
+    # Names are unique so HA effect selection is unambiguous.
+    assert len(set(THEME_NAMES.values())) == 44
+
+    # Solid-colour programmes and their representative RGB values.
+    assert SOLID_THEME_IDS == frozenset(range(6, 27))
+    assert set(THEME_RGB) == set(SOLID_THEME_IDS)
+    assert THEME_RGB[13] == (255, 0, 0)
+    assert THEME_RGB[21] == (0, 0, 255)
+    assert THEME_RGB[18] == (0, 255, 0)
+
+    # Animation modes: internal numbering (status/searchlist) and the
+    # raw wire byte (B0 / t0) are different encodings of the same three
+    # modes, both taken from the app.
+    assert EFFECT_MODE_NAMES == {1: "Steady", 2: "Glimmer", 3: "Chasing"}
+    assert EFFECT_MODE_RAW == {1: 2, 2: 0, 3: 1}
+
+    # The t0 combo frame (programme, raw mode, speed) round-trips.
+    frame = build_frame(OP_COMBO, bytes([13, 2, 0]), key=0x11)
+    assert dexor_frame(frame) == (OP_COMBO, bytes([13, 2, 0]))
+    assert verify_frame(frame)
+
+    print("PASS test_programme_map")
+
+
 if __name__ == "__main__":
     test_frame_codec()
     test_searchlist_model()
     test_bdata_status()
     test_sendb_wrap()
     test_ascii_and_safety()
+    test_programme_map()
     print("ALL TESTS PASSED")

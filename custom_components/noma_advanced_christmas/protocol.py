@@ -174,7 +174,9 @@ class NomaDevice:
 def _device_from_entry(entry: dict[str, Any], hub_mac: Optional[str]) -> NomaDevice:
     color = entry.get("color")
     rgb = None
-    if isinstance(color, int):
+    if isinstance(color, int) and color != 0:
+        # The app ORs the colour with opaque alpha; the low 24 bits are
+        # R, G, B. A colour of 0 in the snapshot means "no colour".
         rgb = ((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF)
     aws_type = str(entry.get("aws_type", ""))
     return NomaDevice(

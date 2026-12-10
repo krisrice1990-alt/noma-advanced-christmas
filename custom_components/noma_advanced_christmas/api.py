@@ -38,10 +38,12 @@ try:  # Home Assistant package context
         COGNITO_IDENTITY_POOL_ID,
         COGNITO_IDENTITY_URL,
         CREDENTIAL_REFRESH_MARGIN,
+        EFFECT_MODE_RAW,
         IOT_ENDPOINT,
         IOT_PORT,
         OAUTH_CLIENT_ID,
         OAUTH_CLIENT_SECRET,
+        OP_COMBO,
         OP_DIMMER,
         OP_LIGHTSHOW,
         OP_MOTION,
@@ -74,10 +76,12 @@ except ImportError:  # standalone / test context
         COGNITO_IDENTITY_POOL_ID,
         COGNITO_IDENTITY_URL,
         CREDENTIAL_REFRESH_MARGIN,
+        EFFECT_MODE_RAW,
         IOT_ENDPOINT,
         IOT_PORT,
         OAUTH_CLIENT_ID,
         OAUTH_CLIENT_SECRET,
+        OP_COMBO,
         OP_DIMMER,
         OP_LIGHTSHOW,
         OP_MOTION,
@@ -585,6 +589,7 @@ class NomaClient:
     def _apply_updates(self, updates: list[StateUpdate]) -> None:
         changed = False
         for update in updates:
+            _LOGGER.debug("NOMA update for %s: %s", update.mac_key, update.updates)
             device = self.devices.get(update.mac_key)
             if device is None:
                 continue
@@ -607,13 +612,22 @@ class NomaClient:
 
     def _send(self, device: NomaDevice, frame: bytes) -> None:
         if self._mqtt is None:
+            _LOGGER.debug("NOMA send skipped (MQTT not started) for %s", device.key)
             return
         if device.hub_mac:
             hub = self.devices.get(normalize_mac(device.hub_mac))
             endpoint = hub.mac if hub is not None else device.hub_mac
-            self._mqtt.publish(endpoint, wrap_sendb(frame, [device.mac]))
+            payload = wrap_sendb(frame, [device.mac])
         else:
-            self._mqtt.publish(device.mac, frame)
+            endpoint = device.mac
+            payload = frame
+        _LOGGER.debug(
+            "NOMA send to %s via %s: %s",
+            device.key,
+            normalize_mac(endpoint),
+            payload.hex(),
+        )
+        self._mqtt.publish(endpoint, payload)
 
     def request_all_status(self) -> None:
         """Send a read-status frame to every controllable device."""
@@ -637,15 +651,54 @@ class NomaClient:
         device.brightness = percent
 
     def set_theme(self, device: NomaDevice, theme_id: int) -> None:
+        """Set the programme, exactly like the app (MyApp.N0, opcode
+        0xC4, one programme byte). The app sends only this frame when a
+        programme is picked; the device keeps its animation mode and
+        speed."""
         self._send(device, build_frame(OP_THEME, bytes([theme_id & 0xFF])))
         device.theme = theme_id
 
     def set_lightshow(self, device: NomaDevice, value: int) -> None:
+        """Send the raw animation-mode byte (MyApp.B0, opcode 0xCD)."""
         self._send(device, build_frame(OP_LIGHTSHOW, bytes([value & 0xFF])))
 
+    def set_effect_mode(self, device: NomaDevice, mode: int) -> None:
+        """Set the animation mode (internal numbering: 1 Steady,
+        2 Glimmer, 3 Chasing), the way the app does: the B0 lightshow
+        frame with the raw mode byte, then the t0 combo frame carrying
+        programme + raw mode + speed so the mode applies to the
+        programme currently showing."""
+        raw = EFFECT_MODE_RAW.get(mode)
+        if raw is None:
+            return
+        self.set_lightshow(device, raw)
+        device.effect = mode
+        self._send_combo(device)
+
+    def _send_combo(self, device: NomaDevice) -> None:
+        """MyApp.t0 combo frame (opcode 0xCF): programme byte, raw
+        animation-mode byte, speed byte (0 when Steady, like the app)."""
+        programme = device.theme if device.theme is not None else 1
+        raw = EFFECT_MODE_RAW.get(device.effect or 1, 2)
+        speed = 0 if (device.effect or 1) == 1 else (device.speed or 5)
+        self._send(
+            device,
+            build_frame(
+                OP_COMBO,
+                bytes([programme & 0xFF, raw & 0xFF, speed & 0xFF]),
+            ),
+        )
+
     def set_speed(self, device: NomaDevice, value: int) -> None:
-        self._send(device, build_frame(OP_SPEED, bytes([value & 0xFF])))
+        """Set speed the way the app's product-page speed slider does
+        (MyApp.t0 combo frame with the current programme and animation
+        mode). For the LightShow programmes (1-5) the app's replay path
+        also uses the plain speed frame (MyApp.M0, opcode 0xCE)."""
+        value = max(1, min(10, value))
         device.speed = value
+        if device.theme is not None and 1 <= device.theme <= 5:
+            self._send(device, build_frame(OP_SPEED, bytes([value])))
+        self._send_combo(device)
 
     def set_motion(self, device: NomaDevice, on: bool) -> None:
         self._send(device, build_frame(OP_MOTION, bytes([1 if on else 0])))
