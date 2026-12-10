@@ -23,7 +23,7 @@ Requirements: Home Assistant **2026.12 or newer** (the version used for validati
 
 ### HACS
 
-1. Add `https://github.com/krisrice1990-alt/noma-advanced-christmas` as a custom **Integration** repository.
+1. Add `https://github.com/krisrice1990-alt/noma-cloud` as a custom **Integration** repository.
 2. Download **NOMA Cloud** and restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration → NOMA Cloud**.
 4. Choose **NOMA Advanced Christmas** or **NOMA iQ**, then enter the credentials for that app.
