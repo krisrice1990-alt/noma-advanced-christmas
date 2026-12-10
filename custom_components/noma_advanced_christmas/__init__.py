@@ -21,7 +21,12 @@ from .providers import is_iq, CONF_PROVIDER, AUTO, CHRISTMAS, credentials
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.SELECT]
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.BINARY_SENSOR,
+]
 
 IQ_PLATFORMS = [
     Platform.LIGHT,
