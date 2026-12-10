@@ -6,9 +6,9 @@
 - Download source: https://apkpure.net/noma-advanced-christmas/com.echo.noma_christmas/download
 - Downloaded XAPK SHA256: f5913397f336505ba7addfd5bb1025be145d28ac01849b78b6587027d8ef98b3
 - Base APK SHA256: e39fe413d2f7b3f5a32a09e35221496a21bc2eb7b1d63dcfe2ae6b1afb55e2da
-- Durable audit directory on server: /srv/codex/noma-review-20261210/app-audit
+- APK and decompiled-source audit artifacts are retained privately; only derived command fixtures are included here.
 - jadx completed successfully. The APK was not installed or run on a phone.
-- MainActivity.u6 routes 24-color palettes to MyApp.w0 (opcode A0), 48-color palettes to x0 (A8), and the 500-light product to y0 (93, 10 pages of 50). Jean's two products identify as type 4B, using the 24-slot path.
+- MainActivity.u6 routes 24-color palettes to MyApp.w0 (opcode A0), 48-color palettes to x0 (A8), and the 500-light product to y0 (93, 10 pages of 50). The two products in the live verification account identify as type 4B, using the 24-slot path.
 - MyApp.w0/x0/y0 write exact R/G/B bytes. A whole-product color repeats that RGB in every slot.
 - MainActivity.v6/w6 use CD animation and CE speed for custom palettes. A preset CF combo must not replace custom palette data.
 - MainActivity.A6 disables separate animation for the five built-in LightShows and hides speed for Steady.
@@ -31,12 +31,12 @@ The last-color shortcut is session-local. It does not reconstruct arbitrary mult
 
 ## Activation
 
-Installed on Jean's Home Assistant with the user's explicit approval and restarted once on 2026-12-10.
-- All six installed code/manifest hashes match the tested server source.
+Installed on Home Assistant 2026.12.1 and restarted once on 2026-12-10.
+- Installed code and manifest hashes matched the tested source at deployment.
 - NOMA config entry loaded; MQTT connected; hub online; no NOMA startup errors.
 - Both light entities expose RGB and the 24-entry cleaned effect list (23 shows/themes plus Solid color).
 - Both Color preset selectors exist with 21 named colors/whites.
 - Both Animation selectors exist with Steady/Glimmer/Chasing; speed entities remain present.
 - Verified through Home Assistant's entity state/capability data, not a browser rendering inspection.
-- The lights remain unavailable because they are unplugged, as the user confirmed.
-- Rollback archive: /config/.codex_backups/noma-before-0.3.0-20261210.tar.gz
+- The two lights remained unavailable because they were unplugged; physical output was not tested.
+- The prior integration source was archived before installation for rollback.

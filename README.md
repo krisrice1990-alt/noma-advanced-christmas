@@ -124,9 +124,10 @@ Existing effect service calls using a named color remain accepted for compatibil
 but color names are no longer offered in the effect menu.
 
 Protocol verification is documented in [RGB-VERIFICATION.md](RGB-VERIFICATION.md).
-For all tests, use Python 3.14 with Home Assistant, aiohttp and paho-mqtt installed:
+For all tests, create a Python 3.14 virtual environment and install the test requirements:
 
 ```sh
+python -m pip install -r requirements-test.txt
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests
 ```
 

@@ -1,4 +1,5 @@
 """Offline regression tests: no NOMA credentials, network, or device commands."""
+
 import asyncio
 from pathlib import Path
 import ssl
@@ -8,7 +9,14 @@ import time
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components" / "noma_advanced_christmas"))
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parents[1]
+        / "custom_components"
+        / "noma_advanced_christmas"
+    ),
+)
 import api
 
 REAL_SLEEP = asyncio.sleep
@@ -26,7 +34,9 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.fetch_patch.start()
         self.outcomes = []
         self.instances = []
-        self.factory_patch = patch("paho.mqtt.client.Client", side_effect=self.make_paho)
+        self.factory_patch = patch(
+            "paho.mqtt.client.Client", side_effect=self.make_paho
+        )
         self.factory_patch.start()
 
     async def asyncTearDown(self):
@@ -42,12 +52,14 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
     def make_paho(self, **kwargs):
         client = MagicMock()
         self.instances.append(client)
+
         def connect(*args, **kwargs):
             if self.outcomes:
                 outcome = self.outcomes.pop(0)
                 if outcome:
                     raise outcome
             client.on_connect(client, None, {}, 0)
+
         client.connect.side_effect = connect
         return client
 
@@ -134,15 +146,19 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.creds.expiration = 1
         entered, release = threading.Event(), threading.Event()
         original = self.make_paho
+
         def blocking_factory(**kwargs):
             client = original(**kwargs)
             connect = client.connect.side_effect
+
             def blocked(*args, **kw):
                 entered.set()
                 release.wait(2)
                 connect(*args, **kw)
+
             client.connect.side_effect = blocked
             return client
+
         with patch("paho.mqtt.client.Client", side_effect=blocking_factory):
             self.ticks.put_nowait(None)
             await self.wait_until(entered.is_set)
@@ -167,7 +183,15 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
 class CommandTests(unittest.TestCase):
     def setUp(self):
         self.client = api.NomaClient(MagicMock(), "test@example.invalid", "unused")
-        self.device = api.NomaDevice(mac="000000000001", power=False, brightness=30, theme=1, speed=3, effect=2, motion=False)
+        self.device = api.NomaDevice(
+            mac="000000000001",
+            power=False,
+            brightness=30,
+            theme=1,
+            speed=3,
+            effect=2,
+            motion=False,
+        )
         self.mqtt = api.NomaMqttClient(MagicMock(), MagicMock(), MagicMock())
         self.paho = MagicMock()
         self.paho.publish.return_value.rc = 0
@@ -181,13 +205,22 @@ class CommandTests(unittest.TestCase):
                 self.mqtt._client = None if failure == "missing" else self.paho
                 self.mqtt._connected = failure != "disconnected"
                 self.paho.publish.return_value.rc = 4 if failure == "rc" else 0
-                self.paho.publish.side_effect = OSError("offline") if failure == "exception" else None
+                self.paho.publish.side_effect = (
+                    OSError("offline") if failure == "exception" else None
+                )
                 with self.assertRaises(api.NomaApiError):
                     self.client.set_power(self.device, True)
                 self.assertFalse(self.device.power)
 
     def test_all_controls_preserve_state_when_publish_fails(self):
-        for method, arg, attr in (("set_power", True, "power"), ("set_brightness", 70, "brightness"), ("set_theme", 5, "theme"), ("set_speed", 8, "speed"), ("set_effect_mode", 3, "effect"), ("set_motion", True, "motion")):
+        for method, arg, attr in (
+            ("set_power", True, "power"),
+            ("set_brightness", 70, "brightness"),
+            ("set_theme", 5, "theme"),
+            ("set_speed", 8, "speed"),
+            ("set_effect_mode", 3, "effect"),
+            ("set_motion", True, "motion"),
+        ):
             with self.subTest(method=method):
                 previous = getattr(self.device, attr)
                 self.paho.publish.return_value.rc = 4
@@ -196,7 +229,10 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(getattr(self.device, attr), previous)
 
     def test_second_frame_failure_does_not_commit_speed_or_effect(self):
-        for method, attr, value in (("set_speed", "speed", 8), ("set_effect_mode", "effect", 3)):
+        for method, attr, value in (
+            ("set_speed", "speed", 8),
+            ("set_effect_mode", "effect", 3),
+        ):
             with self.subTest(method=method):
                 old = getattr(self.device, attr)
                 self.paho.publish.side_effect = [MagicMock(rc=0), MagicMock(rc=4)]
