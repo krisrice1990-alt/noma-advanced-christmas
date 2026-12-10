@@ -12,7 +12,7 @@
       "invalid_auth_iq": "The NOMA iQ service did not accept those credentials. Check the login in that app, or choose separate logins.",
       "cannot_connect_christmas": "Could not reach Advanced Christmas. Try again when the service is available.",
       "cannot_connect_iq": "Could not reach NOMA iQ. Try again when the service is available.",
-      "wrong_account": "Use the same account email that is already configured. To change accounts, use Reconfigure instead."
+      "wrong_account": "Use the same account email that is already configured. To change accounts, use Configure instead."
     },
     "step": {
       "reauth_confirm": {
@@ -115,7 +115,7 @@
       "invalid_auth_iq": "The NOMA iQ service did not accept those credentials. Check the login in that app, or choose separate logins.",
       "cannot_connect_christmas": "Could not reach Advanced Christmas. Try again when the service is available.",
       "cannot_connect_iq": "Could not reach NOMA iQ. Try again when the service is available.",
-      "wrong_account": "Use the same account email that is already configured. To change accounts, use Reconfigure instead."
+      "wrong_account": "Use the same account email that is already configured. To change accounts, use Configure instead."
     },
     "abort": {
       "already_configured": "This NOMA account is already set up."

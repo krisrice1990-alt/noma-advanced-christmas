@@ -111,3 +111,30 @@ def test_options_steps_have_translations():
         "iq_credentials",
     }
     assert options["error"]["invalid_auth_iq"]
+
+
+@pytest.mark.asyncio
+async def test_configure_blocks_duplicate_account_without_mutation():
+    f, entry, manager = setup()
+    other = SimpleNamespace(
+        entry_id="other", data={"provider": IQ, "email": "i@example.invalid"}
+    )
+    manager.async_entries.return_value = [entry, other]
+    f.async_abort = Mock(return_value={"reason": "already_configured"})
+    await f.async_step_init()
+    await f.async_step_both({"shared_credentials": False})
+    await f.async_step_christmas_credentials(
+        {"email": "c@example.invalid", "password": "unused"}
+    )
+    result = await f.async_step_iq_credentials(
+        {"email": "i@example.invalid", "password": "unused"}
+    )
+    assert result["reason"] == "already_configured"
+    manager.async_update_entry.assert_not_called()
+    manager.async_schedule_reload.assert_not_called()
+
+
+def test_only_configure_and_reauthentication_are_exposed():
+    assert not hasattr(NomaConfigFlow, "async_step_reconfigure")
+    assert callable(NomaConfigFlow.async_get_options_flow)
+    assert callable(NomaConfigFlow.async_step_reauth)

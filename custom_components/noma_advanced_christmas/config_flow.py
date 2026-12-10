@@ -41,7 +41,7 @@ async def _async_validate(hass: HomeAssistant, email: str, password: str) -> Non
 
 
 class AccountFlowMixin:
-    """Shared validated account steps for setup, reconfigure and Configure."""
+    """Shared validated account steps for setup and Configure."""
 
     VERSION = 1
     _provider = AUTO
@@ -289,10 +289,6 @@ class AccountFlowMixin:
             data_schema=self._credentials_schema(IQ),
             errors=errors,
         )
-
-    async def async_step_reconfigure(self, user_input=None):
-        self._target_entry = self._get_reconfigure_entry()
-        return await self.async_step_user()
 
     async def async_step_reauth(self, entry_data):
         return await self.async_step_reauth_confirm()
