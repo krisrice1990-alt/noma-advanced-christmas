@@ -40,3 +40,11 @@ Installed on Home Assistant 2026.12.1 and restarted once on 2026-12-10.
 - Verified through Home Assistant's entity state/capability data, not a browser rendering inspection.
 - The two lights remained unavailable because they were unplugged; physical output was not tested.
 - The prior integration source was archived before installation for rollback.
+
+## Horizontal logo correction
+
+The entity-page logo assets now use the app's original horizontal NOMA Advanced
+wordmark rather than the square launcher icon. The normal/dark logos are
+768x160, with 1536x320 high-resolution versions. Compact icon assets remain
+square. Verified that the live Home Assistant logo endpoints serve these
+horizontal dimensions with HTTP 200, without restarting Home Assistant.
