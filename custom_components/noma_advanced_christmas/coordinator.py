@@ -56,3 +56,39 @@ class NomaCoordinator(DataUpdateCoordinator[dict[str, NomaDevice]]):
         # the searchlist snapshot). No-op until MQTT is connected.
         self.client.request_all_status()
         return dict(devices)
+
+    async def async_shutdown(self):
+        presence = getattr(self, "hub_presence", None)
+        if presence is not None:
+            await presence.async_shutdown()
+        await super().async_shutdown()
+
+
+ONLINE_STATUS_INTERVAL = 30
+
+
+class NomaHubPresenceCoordinator(DataUpdateCoordinator):
+    """The app's lightweight online list, separate from full discovery/status requests."""
+
+    def __init__(self, hass, entry, rest):
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="NOMA hub online status",
+            update_interval=timedelta(seconds=ONLINE_STATUS_INTERVAL),
+            config_entry=entry,
+        )
+        self.rest = rest
+
+    async def _async_update_data(self):
+        from .protocol import normalize_mac
+
+        try:
+            macs = await self.rest.async_get_linelist()
+        except NomaAuthError as err:
+            raise ConfigEntryAuthFailed(
+                "NOMA online-status authentication failed"
+            ) from err
+        except NomaApiError as err:
+            raise UpdateFailed("NOMA online status is unavailable") from err
+        return {normalize_mac(mac) for mac in macs}

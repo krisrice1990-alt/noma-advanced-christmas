@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, AsyncMock
 import pytest
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.helpers.entity import EntityCategory
@@ -19,7 +19,15 @@ def setup():
         last_update_success=True,
         config_entry=None,
     )
-    return c, hub, NomaHubOnline(c, hub)
+    c.client.rest = SimpleNamespace()
+    presence = SimpleNamespace(
+        data={hub.key},
+        last_update_success=True,
+        config_entry=None,
+        async_refresh=AsyncMock(),
+    )
+    c.hub_presence = presence
+    return c, hub, NomaHubOnline(c, hub, presence)
 
 
 def test_hub_has_diagnostic_connectivity_entity_on_same_device():
@@ -35,6 +43,7 @@ def test_cloud_mqtt_connection_is_not_proof_hub_online():
     c, hub, e = setup()
     assert e.available and e.is_on
     hub.online = False
+    c.hub_presence.data = set()
     assert e.available and e.is_on is False
     assert e.extra_state_attributes["cloud_connected"] is True
 
@@ -44,9 +53,9 @@ def test_unknown_after_transport_loss_failed_refresh_or_device_removal():
     c.client.mqtt_connected = False
     assert not e.available
     c.client.mqtt_connected = True
-    c.last_update_success = False
+    c.hub_presence.last_update_success = False
     assert not e.available
-    c.last_update_success = True
+    c.hub_presence.last_update_success = True
     c.data = {}
     assert not e.available and e.is_on is None
 
@@ -54,14 +63,21 @@ def test_unknown_after_transport_loss_failed_refresh_or_device_removal():
 def test_reads_replaced_cloud_snapshot_instead_of_stale_device():
     c, hub, e = setup()
     c.data = {hub.key: NomaDevice(mac=hub.mac, is_hub=True, online=False)}
+    c.hub_presence.data = set()
     assert e.is_on is False
     c.data = {hub.key: NomaDevice(mac=hub.mac, is_hub=True, online=True)}
+    c.hub_presence.data = {hub.key}
     assert e.available and e.is_on is True
 
 
 @pytest.mark.asyncio
-async def test_hubs_only_and_late_discovery_without_duplicates():
+async def test_hubs_only_and_late_discovery_without_duplicates(monkeypatch):
     c, hub, e = setup()
+    factory = Mock(return_value=c.hub_presence)
+    monkeypatch.setattr(
+        "custom_components.noma_advanced_christmas.binary_sensor.NomaHubPresenceCoordinator",
+        factory,
+    )
     listeners = []
     c.data["light"] = NomaDevice(mac="000000000002", online=True)
     c.async_add_listener = lambda callback: listeners.append(callback) or Mock()
@@ -76,3 +92,76 @@ async def test_hubs_only_and_late_discovery_without_duplicates():
     listeners[0]()
     assert add.call_count == 2 and len(add.call_args.args[0]) == 1
     entry.async_on_unload.assert_called_once()
+    factory.assert_called_once()
+    c.hub_presence.async_refresh.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_online_list_coordinator_matches_app_normal_interval(tmp_path):
+    from homeassistant.core import HomeAssistant
+    from custom_components.noma_advanced_christmas.coordinator import (
+        NomaHubPresenceCoordinator,
+    )
+
+    hass = HomeAssistant(str(tmp_path))
+    rest = SimpleNamespace(
+        async_get_linelist=AsyncMock(return_value=["00:00:00:00:00:01"])
+    )
+    c = NomaHubPresenceCoordinator(hass, None, rest)
+    assert c.update_interval.total_seconds() == 30
+    assert await c._async_update_data() == {"000000000001"}
+    rest.async_get_linelist.assert_awaited_once()
+    await c.async_shutdown()
+    await hass.async_stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body", [None, {}, {"devices": None}, {"devices": [{}]}, {"devices": [""]}]
+)
+async def test_malformed_online_list_is_not_misreported_as_all_offline(body):
+    from custom_components.noma_advanced_christmas.api import (
+        NomaRestClient,
+        NomaApiError,
+    )
+
+    rest = NomaRestClient(None, "test@example.invalid", "unused")
+    rest._async_get = AsyncMock(return_value=body)
+    with pytest.raises(NomaApiError):
+        await rest.async_get_linelist()
+
+
+@pytest.mark.asyncio
+async def test_empty_successful_list_really_means_no_devices_online():
+    from custom_components.noma_advanced_christmas.api import NomaRestClient
+
+    rest = NomaRestClient(None, "test@example.invalid", "unused")
+    rest._async_get = AsyncMock(return_value={"devices": []})
+    assert await rest.async_get_linelist() == []
+
+
+@pytest.mark.asyncio
+async def test_malformed_online_address_is_unknown_not_offline():
+    from custom_components.noma_advanced_christmas.api import (
+        NomaRestClient,
+        NomaApiError,
+    )
+
+    rest = NomaRestClient(None, "test@example.invalid", "unused")
+    rest._async_get = AsyncMock(return_value={"devices": [{"mac": "invalid"}]})
+    with pytest.raises(NomaApiError):
+        await rest.async_get_linelist()
+
+
+@pytest.mark.asyncio
+async def test_parent_unload_shuts_down_presence_poller(tmp_path):
+    from homeassistant.core import HomeAssistant
+    from custom_components.noma_advanced_christmas.coordinator import NomaCoordinator
+
+    hass = HomeAssistant(str(tmp_path))
+    client = SimpleNamespace(set_state_callback=Mock())
+    c = NomaCoordinator(hass, client, None)
+    c.hub_presence = SimpleNamespace(async_shutdown=AsyncMock())
+    await c.async_shutdown()
+    c.hub_presence.async_shutdown.assert_awaited_once()
+    await hass.async_stop()

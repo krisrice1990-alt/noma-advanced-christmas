@@ -102,6 +102,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await coordinator.async_shutdown()
         else:
             await coordinator.client.async_stop()
+            await coordinator.async_shutdown()
     return unload_ok
 
 

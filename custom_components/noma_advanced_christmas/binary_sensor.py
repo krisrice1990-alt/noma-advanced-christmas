@@ -8,6 +8,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.entity import EntityCategory, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, DEFAULT_POLL_INTERVAL
+from .coordinator import NomaHubPresenceCoordinator, ONLINE_STATUS_INTERVAL
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -22,6 +23,10 @@ async def _async_setup_christmas(hass, entry, async_add_entities):
     from .providers import christmas_coordinator
 
     coordinator = christmas_coordinator(hass, entry)
+    presence = NomaHubPresenceCoordinator(hass, entry, coordinator.client.rest)
+    coordinator.hub_presence = presence
+    # A temporary presence failure leaves this sensor unavailable, not the whole integration.
+    await presence.async_refresh()
     seen = set()
 
     @callback
@@ -30,7 +35,7 @@ async def _async_setup_christmas(hass, entry, async_add_entities):
         for device in (coordinator.data or {}).values():
             if device.is_hub and device.key not in seen:
                 seen.add(device.key)
-                entities.append(NomaHubOnline(coordinator, device))
+                entities.append(NomaHubOnline(coordinator, device, presence))
         if entities:
             async_add_entities(entities)
 
@@ -46,8 +51,9 @@ class NomaHubOnline(CoordinatorEntity, BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator, device):
-        super().__init__(coordinator, context=device.key)
+    def __init__(self, coordinator, device, presence):
+        super().__init__(presence, context=device.key)
+        self._device_coordinator = coordinator
         self._key = device.key
         self._attr_unique_id = f"{device.key}_online"
         self._attr_device_info = DeviceInfo(
@@ -57,23 +63,34 @@ class NomaHubOnline(CoordinatorEntity, BinarySensorEntity):
             model="NOMA Advanced Smart 2.0 Hub",
         )
 
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        # Mark transport loss immediately instead of waiting for the next online-list poll.
+        self.async_on_remove(
+            self._device_coordinator.async_add_listener(self._handle_coordinator_update)
+        )
+
     @property
     def available(self):
         return bool(
             super().available
-            and self._key in (self.coordinator.data or {})
-            and self.coordinator.client.mqtt_connected
+            and self._key in (self._device_coordinator.data or {})
+            and self._device_coordinator.client.mqtt_connected
         )
 
     @property
     def is_on(self):
-        device = (self.coordinator.data or {}).get(self._key)
-        return bool(device.online) if device is not None else None
+        if self.coordinator.data is None or self._key not in (
+            self._device_coordinator.data or {}
+        ):
+            return None
+        return self._key in self.coordinator.data
 
     @property
     def extra_state_attributes(self):
         return {
-            "status_source": "NOMA cloud device report",
-            "cloud_connected": self.coordinator.client.mqtt_connected,
-            "cloud_poll_interval_seconds": DEFAULT_POLL_INTERVAL,
+            "status_source": "NOMA cloud online list",
+            "cloud_connected": self._device_coordinator.client.mqtt_connected,
+            "online_status_interval_seconds": ONLINE_STATUS_INTERVAL,
+            "device_refresh_interval_seconds": DEFAULT_POLL_INTERVAL,
         }
