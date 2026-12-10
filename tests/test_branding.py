@@ -1,9 +1,13 @@
 """Keep the entity-page wordmark horizontal and compact icons square."""
+
 from pathlib import Path
 import struct
 import unittest
 
-BRAND = Path(__file__).resolve().parents[1] / "custom_components/noma_advanced_christmas/brand"
+BRAND = (
+    Path(__file__).resolve().parents[1]
+    / "custom_components/noma_advanced_christmas/brand"
+)
 
 
 def dimensions(name):

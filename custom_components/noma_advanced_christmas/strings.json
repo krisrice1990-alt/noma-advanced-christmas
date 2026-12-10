@@ -1,1 +1,38 @@
-{"config":{"abort":{"already_configured":"This NOMA account is already set up.","reauth_successful":"Reconnected to NOMA."},"error":{"cannot_connect":"Could not reach the NOMA cloud service. Check the internet connection and try again.","invalid_auth":"That email or password was not accepted by NOMA. Check it matches the app login and try again.","unknown":"Something unexpected went wrong. Please try again."},"step":{"reauth_confirm":{"data":{"password":"Password"},"description":"Your NOMA password was rejected. Enter the current password for {email} to reconnect.","title":"NOMA Advanced Christmas"},"user":{"data":{"email":"Email","password":"Password"},"description":"Sign in with the same email and password you use in the NOMA Advanced Christmas app.","title":"NOMA Advanced Christmas"}}}}
+{
+  "config": {
+    "abort": {
+      "already_configured": "This NOMA account is already set up.",
+      "reauth_successful": "Reconnected to NOMA."
+    },
+    "error": {
+      "cannot_connect": "Could not reach the NOMA cloud service. Check the internet connection and try again.",
+      "invalid_auth": "That email or password was not accepted by NOMA. Check it matches the app login and try again.",
+      "unknown": "Something unexpected went wrong. Please try again."
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "password": "Password"
+        },
+        "description": "Enter your current app password to reconnect.",
+        "title": "NOMA Cloud"
+      },
+      "credentials": {
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "description": "Sign in with the credentials for the product line you selected. Advanced Christmas and NOMA iQ use separate app accounts.",
+        "title": "NOMA Cloud"
+      },
+      "user": {
+        "title": "NOMA Cloud",
+        "description": "Choose the app that manages your devices.",
+        "menu_options": {
+          "christmas": "NOMA Advanced Christmas",
+          "iq": "NOMA iQ"
+        }
+      }
+    }
+  }
+}

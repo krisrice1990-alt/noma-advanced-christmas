@@ -32,6 +32,21 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    from .providers import is_iq
+
+    if is_iq(entry):
+        return {
+            "provider": "noma_iq",
+            "device_count": len(coordinator.data or {}),
+            "devices": [
+                {
+                    "model": d.model,
+                    "online": d.online,
+                    "reported_properties": sorted(d.properties),
+                }
+                for d in (coordinator.data or {}).values()
+            ],
+        }
     client = coordinator.client
 
     devices = []

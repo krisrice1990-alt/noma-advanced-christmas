@@ -1,0 +1,219 @@
+[
+  {
+    "name": "Air Purifier",
+    "oem_model": "purifier-prod",
+    "family": "air_purifier",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Wall Plug - Single Outlet",
+    "oem_model": "plug-1",
+    "family": "power",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Wall Plug - Dual Outlet",
+    "oem_model": "plug-2",
+    "family": "power",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Power Bar",
+    "oem_model": "pwrstrip-4",
+    "family": "power",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "A19 White Ambiance bulb",
+    "oem_model": "a19-white",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Edison White Ambiance bulb",
+    "oem_model": "a19-edison",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Chandelier White Ambiance bulb",
+    "oem_model": "b11-chandelier",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "PAR20 Multi-colour bulb",
+    "oem_model": "par20-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "A19 Multi-colour bulb",
+    "oem_model": "a19-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "GU10 Multi-colour bulb",
+    "oem_model": "gu10-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Light Strip (5m)",
+    "oem_model": "5m-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Portable AC",
+    "oem_model": "port-ac",
+    "family": "ac_hisense",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Portable AC 8K",
+    "oem_model": "port8k-ac",
+    "family": "ac_hisense",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Portable AC 10K",
+    "oem_model": "port10k-ac",
+    "family": "ac_hisense",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Window AC",
+    "oem_model": "win-ac",
+    "family": "ac_hisense",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "A19 Grow Light",
+    "oem_model": "a19-grow",
+    "family": "growlight",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "BR30 Grow Light",
+    "oem_model": "br30-grow",
+    "family": "growlight",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "2ft Grow Light",
+    "oem_model": "t5-grow",
+    "family": "growlight",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Ultrasonic Humidifier",
+    "oem_model": "ultra-humidifier",
+    "family": "humidifier",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Ultrasonic Humidifier",
+    "oem_model": "ultra-humidifier-dhp",
+    "family": "humidifier",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Dehumidifier",
+    "oem_model": "dehum",
+    "family": "dehumidifier",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Ceiling Fan",
+    "oem_model": "ceiling-fan",
+    "family": "ceiling_fan",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "On/off light only if light_control and light_name are reported; no fan controls"
+  },
+  {
+    "name": "Flood Sensor",
+    "oem_model": "water-leak",
+    "family": "water_leak",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Garage Door Opener",
+    "oem_model": "gdo",
+    "family": "garage_door_opener",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "Garage-door cover and on/off light"
+  },
+  {
+    "name": "Water Controller Hub",
+    "oem_model": "water-controller",
+    "family": "water_controller",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Door and Window Sensor",
+    "oem_model": "doorwin",
+    "family": "door_window",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Flush Mount Light 11",
+    "oem_model": "fm11-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Flush Mount Light 18",
+    "oem_model": "fm18-color",
+    "family": "light",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Smoke/CO Alarm",
+    "oem_model": "co-detector",
+    "family": "smoke_co",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "Smart Door Lock",
+    "oem_model": "smart-lock",
+    "family": "smart-lock",
+    "source": "assets/supported_devices_info_prod.json",
+    "original_ha_support": "No dedicated support"
+  },
+  {
+    "name": "RGBIC light strip",
+    "oem_model": "rgbic",
+    "family": "rgbic_lightstrip",
+    "source": "assets/Noma-field.json devices[0].oemModels",
+    "original_ha_support": "No dedicated support"
+  }
+]

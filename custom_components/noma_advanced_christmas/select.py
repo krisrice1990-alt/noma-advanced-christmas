@@ -16,7 +16,14 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, EFFECT_MODE_BY_NAME, EFFECT_MODE_NAMES, SOLID_THEME_IDS, THEME_NAMES, THEME_ID_BY_NAME
+from .const import (
+    DOMAIN,
+    EFFECT_MODE_BY_NAME,
+    EFFECT_MODE_NAMES,
+    SOLID_THEME_IDS,
+    THEME_NAMES,
+    THEME_ID_BY_NAME,
+)
 from .coordinator import NomaCoordinator
 from .protocol import NomaDevice, normalize_mac
 
@@ -29,6 +36,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up NOMA animation-mode selects from a config entry."""
+    from .providers import is_iq
+
+    if is_iq(entry):
+        from .iq.select import async_setup_entry as setup_iq
+
+        await setup_iq(hass, entry, async_add_entities)
+        return
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
     registry = dr.async_get(hass)
     hub_ids: dict[str, str] = {}
@@ -50,8 +64,13 @@ async def async_setup_entry(
         if not device.is_hub
     ]
     entities.extend(
-        NomaColorPreset(coordinator, device, hub_ids.get(normalize_mac(device.hub_mac)) if device.hub_mac else None)
-        for device in coordinator.data.values() if not device.is_hub
+        NomaColorPreset(
+            coordinator,
+            device,
+            hub_ids.get(normalize_mac(device.hub_mac)) if device.hub_mac else None,
+        )
+        for device in coordinator.data.values()
+        if not device.is_hub
     )
     async_add_entities(entities)
 
@@ -151,5 +170,7 @@ class NomaColorPreset(NomaAnimationMode):
         theme_id = THEME_ID_BY_NAME.get(option)
         if device is None or theme_id not in SOLID_THEME_IDS:
             return
-        await self.hass.async_add_executor_job(self.coordinator.client.set_theme, device, theme_id)
+        await self.hass.async_add_executor_job(
+            self.coordinator.client.set_theme, device, theme_id
+        )
         self.async_write_ha_state()

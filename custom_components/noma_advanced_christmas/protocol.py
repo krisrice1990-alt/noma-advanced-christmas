@@ -61,7 +61,9 @@ def build_frame(opcode: int, payload: bytes = b"", key: Optional[int] = None) ->
     return bytes([FRAME_HEADER]) + bytes(body) + bytes([checksum, FRAME_TRAILER])
 
 
-def build_rgb_frames(type_code: str, rgb: tuple[int, int, int], *, key: Optional[int] = None) -> list[bytes]:
+def build_rgb_frames(
+    type_code: str, rgb: tuple[int, int, int], *, key: Optional[int] = None
+) -> list[bytes]:
     """App 4.2.2 MainActivity.u6 -> MyApp.w0/x0/y0, all bulbs one RGB.
 
     The app chooses 24/48-slot palettes by product type; its 500-light
@@ -73,7 +75,9 @@ def build_rgb_frames(type_code: str, rgb: tuple[int, int, int], *, key: Optional
     kind = type_code.upper()
     color = bytes(rgb)
     if kind == "8B":
-        return [build_frame(0x93, bytes([page]) + color * 50, key=key) for page in range(10)]
+        return [
+            build_frame(0x93, bytes([page]) + color * 50, key=key) for page in range(10)
+        ]
     if kind in {"5B", "50", "51", "58", "56", "8D"}:
         return [build_frame(0xA8, color * 48, key=key)]
     return [build_frame(0xA0, color * 24, key=key)]
@@ -172,7 +176,9 @@ class NomaDevice:
     speed: Optional[int] = None
     rgb: Optional[tuple[int, int, int]] = None
     motion: Optional[bool] = None
-    last_rgb: Optional[tuple[int, int, int]] = None  # last HA color for returning from a show
+    last_rgb: Optional[tuple[int, int, int]] = (
+        None  # last HA color for returning from a show
+    )
     last_color_theme: Optional[int] = None
     # Airblown extras (only filled when a 0xAC status frame arrives)
     ab_playing: Optional[bool] = None
@@ -423,9 +429,7 @@ def _parse_message(endpoint_mac: str, payload: bytes) -> list[StateUpdate]:
             if off + 7 > len(payload):
                 break
             product_key = payload[off : off + 6].hex().upper()
-            updates.append(
-                StateUpdate(product_key, {"online": payload[off + 6] != 0})
-            )
+            updates.append(StateUpdate(product_key, {"online": payload[off + 6] != 0}))
         return updates
 
     # --- ASCII reports that carry no state we track ----------------------
