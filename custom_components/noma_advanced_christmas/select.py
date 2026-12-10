@@ -16,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, EFFECT_MODE_BY_NAME, EFFECT_MODE_NAMES
+from .const import DOMAIN, EFFECT_MODE_BY_NAME, EFFECT_MODE_NAMES, SOLID_THEME_IDS, THEME_NAMES, THEME_ID_BY_NAME
 from .coordinator import NomaCoordinator
 from .protocol import NomaDevice, normalize_mac
 
@@ -49,6 +49,10 @@ async def async_setup_entry(
         for device in coordinator.data.values()
         if not device.is_hub
     ]
+    entities.extend(
+        NomaColorPreset(coordinator, device, hub_ids.get(normalize_mac(device.hub_mac)) if device.hub_mac else None)
+        for device in coordinator.data.values() if not device.is_hub
+    )
     async_add_entities(entities)
 
 
@@ -56,6 +60,7 @@ class NomaAnimationMode(CoordinatorEntity[NomaCoordinator], SelectEntity):
     """Steady / Glimmer / Chasing for one NOMA device."""
 
     _attr_name = "Animation"
+    _attr_has_entity_name = True
     _attr_icon = "mdi:animation"
     _attr_options = OPTIONS
 
@@ -87,7 +92,7 @@ class NomaAnimationMode(CoordinatorEntity[NomaCoordinator], SelectEntity):
         return self.coordinator.data.get(self._key)
 
     @property
-    def available(self) -> bool:
+    def _device_available(self) -> bool:
         device = self._device
         return (
             super().available
@@ -95,6 +100,11 @@ class NomaAnimationMode(CoordinatorEntity[NomaCoordinator], SelectEntity):
             and device.online
             and self.coordinator.client.mqtt_connected
         )
+
+    @property
+    def available(self) -> bool:
+        device = self._device
+        return self._device_available and device.theme not in range(1, 6)
 
     @property
     def current_option(self) -> str | None:
@@ -111,4 +121,35 @@ class NomaAnimationMode(CoordinatorEntity[NomaCoordinator], SelectEntity):
         await self.hass.async_add_executor_job(
             self.coordinator.client.set_effect_mode, device, mode
         )
+        self.async_write_ha_state()
+
+
+class NomaColorPreset(NomaAnimationMode):
+    """Named whites and solid colors, separate from shows/animation."""
+
+    _attr_name = "Color preset"
+    _attr_icon = "mdi:palette"
+    _attr_options = [THEME_NAMES[tid] for tid in sorted(SOLID_THEME_IDS)]
+
+    def __init__(self, coordinator, device, hub_device_id=None) -> None:
+        super().__init__(coordinator, device, hub_device_id)
+        self._attr_unique_id = f"{device.key}_color_preset"
+
+    @property
+    def available(self) -> bool:
+        return self._device_available
+
+    @property
+    def current_option(self) -> str | None:
+        device = self._device
+        if device is None or device.theme not in SOLID_THEME_IDS:
+            return None
+        return THEME_NAMES[device.theme]
+
+    async def async_select_option(self, option: str) -> None:
+        device = self._device
+        theme_id = THEME_ID_BY_NAME.get(option)
+        if device is None or theme_id not in SOLID_THEME_IDS:
+            return
+        await self.hass.async_add_executor_job(self.coordinator.client.set_theme, device, theme_id)
         self.async_write_ha_state()

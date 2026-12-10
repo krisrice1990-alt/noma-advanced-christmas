@@ -39,6 +39,8 @@ try:  # Home Assistant package context
         COGNITO_IDENTITY_URL,
         CREDENTIAL_REFRESH_MARGIN,
         EFFECT_MODE_RAW,
+        SOLID_THEME_IDS,
+        THEME_RGB,
         IOT_ENDPOINT,
         IOT_PORT,
         OAUTH_CLIENT_ID,
@@ -60,6 +62,7 @@ try:  # Home Assistant package context
         NomaDevice,
         StateUpdate,
         build_frame,
+        build_rgb_frames,
         merge_searchlist,
         normalize_mac,
         parse_message,
@@ -77,6 +80,8 @@ except ImportError:  # standalone / test context
         COGNITO_IDENTITY_URL,
         CREDENTIAL_REFRESH_MARGIN,
         EFFECT_MODE_RAW,
+        SOLID_THEME_IDS,
+        THEME_RGB,
         IOT_ENDPOINT,
         IOT_PORT,
         OAUTH_CLIENT_ID,
@@ -98,6 +103,7 @@ except ImportError:  # standalone / test context
         NomaDevice,
         StateUpdate,
         build_frame,
+        build_rgb_frames,
         merge_searchlist,
         normalize_mac,
         parse_message,
@@ -398,12 +404,24 @@ class NomaMqttClient:
                 self._client.subscribe(topic, qos=0)
 
     async def async_connect(self, creds: AwsGuestCredentials) -> None:
+        # Cancelling an executor await does not stop its thread. Finish the
+        # attempt before unload closes it, so it cannot reconnect after unload.
+        pending = self._loop.run_in_executor(None, self._connect_blocking, creds)
+        try:
+            await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            try:
+                await pending
+            except Exception:  # noqa: BLE001 - preserve cancellation over transport failure
+                _LOGGER.debug("NOMA connection attempt ended during cancellation")
+            raise
         self._creds = creds
-        await self._loop.run_in_executor(None, self._connect_blocking, creds)
 
     def _connect_blocking(self, creds: AwsGuestCredentials) -> None:
         import paho.mqtt.client as mqtt  # deferred: heavy-ish import
 
+        self._connected = False
+        self._loop.call_soon_threadsafe(self._on_connection, False)
         if self._client is not None:
             try:
                 self._client.loop_stop()
@@ -434,8 +452,13 @@ class NomaMqttClient:
         client.on_disconnect = self._handle_disconnect
         client.on_message = self._handle_message
         self._client = client
-        client.connect(IOT_ENDPOINT, IOT_PORT, keepalive=60)
-        client.loop_start()
+        try:
+            client.connect(IOT_ENDPOINT, IOT_PORT, keepalive=60)
+            client.loop_start()
+        except Exception:
+            self._client = None
+            self._stop_blocking(client)
+            raise
 
     async def async_refresh_credentials(self, creds: AwsGuestCredentials) -> None:
         """Reconnect with fresh credentials before the old ones expire."""
@@ -459,6 +482,8 @@ class NomaMqttClient:
     # -- paho callbacks (run on paho's thread) -----------------------------
 
     def _handle_connect(self, client, userdata, flags, rc):  # noqa: ANN001
+        if client is not self._client:
+            return
         if rc == 0:
             self._connected = True
             for topic in self._topics:
@@ -470,6 +495,8 @@ class NomaMqttClient:
         self._loop.call_soon_threadsafe(self._on_connection, self._connected)
 
     def _handle_disconnect(self, client, userdata, rc):  # noqa: ANN001
+        if client is not self._client:
+            return
         self._connected = False
         if rc != 0:
             _LOGGER.debug("NOMA MQTT disconnected unexpectedly, rc=%s", rc)
@@ -490,13 +517,15 @@ class NomaMqttClient:
 
     def publish(self, endpoint_mac: str, payload: bytes) -> None:
         """Publish raw bytes to an endpoint's command topic (QoS 0)."""
-        if self._client is None:
-            return
+        if self._client is None or not self._connected:
+            raise NomaApiError("NOMA MQTT is disconnected; command was not sent")
         topic = PUBLISH_TOPIC_TEMPLATE.format(mac=endpoint_mac)
         try:
-            self._client.publish(topic, payload, qos=0)
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("NOMA MQTT publish to %s failed", endpoint_mac)
+            result = self._client.publish(topic, payload, qos=0)
+        except Exception as err:  # noqa: BLE001
+            raise NomaApiError("NOMA MQTT could not send the command") from err
+        if result.rc != 0:
+            raise NomaApiError(f"NOMA MQTT rejected the command (rc={result.rc})")
 
 
 # ---------------------------------------------------------------------------
@@ -520,6 +549,7 @@ class NomaClient:
         self._state_callback: Optional[Callable[[], None]] = None
         self._mqtt: Optional[NomaMqttClient] = None
         self._cred_task: Optional[asyncio.Task] = None
+        self._mqtt_needs_connect = True
 
     # -- wiring -------------------------------------------------------------
 
@@ -553,18 +583,44 @@ class NomaClient:
 
     async def async_start_mqtt(self) -> None:
         """Fetch guest credentials and open the MQTT connection."""
+        if self._cred_task is not None and not self._cred_task.done():
+            return
         self._loop = asyncio.get_running_loop()
         self._mqtt = NomaMqttClient(
             self._loop, self._apply_updates, self._connection_changed
         )
         self._mqtt.set_endpoints(self._endpoint_macs())
+        self._mqtt_needs_connect = True
+        try:
+            await self._async_connect_mqtt()
+        except asyncio.CancelledError:
+            await self._mqtt.async_disconnect()
+            raise
+        except Exception as err:  # noqa: BLE001 - keep recovery alive for transport failures
+            # Never log the exception text: a transport may include its signed URL.
+            _LOGGER.warning(
+                "NOMA MQTT startup failed (%s); retrying in 60 seconds",
+                type(err).__name__,
+            )
+        self._cred_task = asyncio.create_task(
+            self._credential_watchdog(), name="noma_mqtt_recovery"
+        )
+
+    async def _async_connect_mqtt(self) -> None:
+        """Leave recovery armed until connection setup has succeeded."""
+        self._mqtt_needs_connect = True
         creds = await async_get_guest_credentials(self._session)
-        await self._mqtt.async_connect(creds)
-        self._cred_task = asyncio.ensure_future(self._credential_watchdog())
+        assert self._mqtt is not None
+        await self._mqtt.async_refresh_credentials(creds)
+        self._mqtt_needs_connect = False
 
     async def async_stop(self) -> None:
         if self._cred_task is not None:
             self._cred_task.cancel()
+            try:
+                await self._cred_task
+            except asyncio.CancelledError:
+                pass
             self._cred_task = None
         if self._mqtt is not None:
             await self._mqtt.async_disconnect()
@@ -575,14 +631,22 @@ class NomaClient:
         with a fresh presigned URL (the old URL cannot be reused)."""
         while True:
             await asyncio.sleep(60)
-            if self._mqtt is None or self._mqtt.credentials is None:
+            if self._mqtt is None:
                 continue
-            if self._mqtt.credentials.expires_within(CREDENTIAL_REFRESH_MARGIN):
+            creds = self._mqtt.credentials
+            if (
+                self._mqtt_needs_connect
+                or not self._mqtt.connected
+                or creds is None
+                or creds.expires_within(CREDENTIAL_REFRESH_MARGIN)
+            ):
                 try:
-                    creds = await async_get_guest_credentials(self._session)
-                    await self._mqtt.async_refresh_credentials(creds)
-                except NomaError as err:
-                    _LOGGER.warning("AWS credential refresh failed: %s", err)
+                    await self._async_connect_mqtt()
+                except Exception as err:  # noqa: BLE001 - the recovery task must survive
+                    _LOGGER.warning(
+                        "NOMA MQTT renewal/reconnect failed (%s); retrying in 60 seconds",
+                        type(err).__name__,
+                    )
 
     # -- MQTT callbacks (already on the event loop) -------------------------
 
@@ -612,8 +676,7 @@ class NomaClient:
 
     def _send(self, device: NomaDevice, frame: bytes) -> None:
         if self._mqtt is None:
-            _LOGGER.debug("NOMA send skipped (MQTT not started) for %s", device.key)
-            return
+            raise NomaApiError("NOMA MQTT is not started; command was not sent")
         if device.hub_mac:
             hub = self.devices.get(normalize_mac(device.hub_mac))
             endpoint = hub.mac if hub is not None else device.hub_mac
@@ -631,14 +694,38 @@ class NomaClient:
 
     def request_all_status(self) -> None:
         """Send a read-status frame to every controllable device."""
+        if not self.mqtt_connected:
+            return
         for device in self.devices.values():
             if device.is_hub:
                 continue
-            self._send(device, build_frame(OP_READ_STATUS))
+            try:
+                self._send(device, build_frame(OP_READ_STATUS))
+            except NomaError:
+                # A disconnect can race a background poll. Explicit controls
+                # still propagate the error instead of reporting success.
+                _LOGGER.debug("NOMA status request failed; retrying on next poll")
 
     def set_power(self, device: NomaDevice, on: bool) -> None:
         self._send(device, build_frame(OP_POWER, bytes([1 if on else 0])))
         device.power = on
+
+    def set_rgb(self, device: NomaDevice, rgb: tuple[int, int, int]) -> None:
+        """Set every bulb to the exact RGB using the app's DIY palette path."""
+        for frame in build_rgb_frames(device.type_code, rgb):
+            self._send(device, frame)
+        # The app reapplies DIY animation via CD/CE, never CF with a fake
+        # preset byte. Keep the chosen animation for colors; exit a fixed show
+        # into steady color.
+        mode = (device.effect or 1) if device.theme not in range(1, 6) else 1
+        self.set_lightshow(device, EFFECT_MODE_RAW[mode])
+        if mode != 1:
+            self._send(device, build_frame(OP_SPEED, bytes([device.speed or 5])))
+        device.rgb = rgb
+        device.last_rgb = rgb
+        device.last_color_theme = None
+        device.theme = 45  # DIY palette, not the single-byte C4 preset family
+        device.effect = mode
 
     def set_brightness(self, device: NomaDevice, percent: int) -> None:
         """percent is the app's 0-100 dimmer scale. 0 means power off,
@@ -657,6 +744,10 @@ class NomaClient:
         speed."""
         self._send(device, build_frame(OP_THEME, bytes([theme_id & 0xFF])))
         device.theme = theme_id
+        if theme_id in SOLID_THEME_IDS:
+            device.rgb = THEME_RGB[theme_id]
+            device.last_rgb = device.rgb
+            device.last_color_theme = theme_id
 
     def set_lightshow(self, device: NomaDevice, value: int) -> None:
         """Send the raw animation-mode byte (MyApp.B0, opcode 0xCD)."""
@@ -672,15 +763,29 @@ class NomaClient:
         if raw is None:
             return
         self.set_lightshow(device, raw)
+        if device.theme in (45, 46):
+            if mode != 1:
+                self._send(device, build_frame(OP_SPEED, bytes([device.speed or 5])))
+        else:
+            self._send_combo(device, effect=mode)
         device.effect = mode
-        self._send_combo(device)
 
-    def _send_combo(self, device: NomaDevice) -> None:
+    def _send_combo(
+        self,
+        device: NomaDevice,
+        *,
+        effect: Optional[int] = None,
+        speed: Optional[int] = None,
+    ) -> None:
         """MyApp.t0 combo frame (opcode 0xCF): programme byte, raw
         animation-mode byte, speed byte (0 when Steady, like the app)."""
         programme = device.theme if device.theme is not None else 1
-        raw = EFFECT_MODE_RAW.get(device.effect or 1, 2)
-        speed = 0 if (device.effect or 1) == 1 else (device.speed or 5)
+        mode = effect if effect is not None else (device.effect or 1)
+        raw = EFFECT_MODE_RAW.get(mode, 2)
+        speed = (
+            0 if mode == 1
+            else (speed if speed is not None else (device.speed or 5))
+        )
         self._send(
             device,
             build_frame(
@@ -695,10 +800,13 @@ class NomaClient:
         mode). For the LightShow programmes (1-5) the app's replay path
         also uses the plain speed frame (MyApp.M0, opcode 0xCE)."""
         value = max(1, min(10, value))
-        device.speed = value
-        if device.theme is not None and 1 <= device.theme <= 5:
+        if device.theme in (45, 46):
             self._send(device, build_frame(OP_SPEED, bytes([value])))
-        self._send_combo(device)
+        else:
+            if device.theme is not None and 1 <= device.theme <= 5:
+                self._send(device, build_frame(OP_SPEED, bytes([value])))
+            self._send_combo(device, speed=value)
+        device.speed = value
 
     def set_motion(self, device: NomaDevice, on: bool) -> None:
         self._send(device, build_frame(OP_MOTION, bytes([1 if on else 0])))

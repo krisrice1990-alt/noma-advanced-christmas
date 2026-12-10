@@ -39,22 +39,12 @@ from .protocol import NomaDevice, normalize_mac
 
 _LOGGER = logging.getLogger(__name__)
 
-# In HA the light's "effect" is the app's programme (Christmas
-# LightShow, Rainbow Wave, Red, Warm White, ...). The app's separate
-# Steady/Glimmer/Chasing animation mode is a select entity.
-EFFECT_LIST = [THEME_NAMES[tid] for tid in sorted(THEME_NAMES)]
-
-
-def _nearest_theme_id(rgb: tuple[int, int, int]) -> int:
-    """Map an RGB colour to the closest solid-colour programme byte."""
-    best_id = 8  # Pure White
-    best_dist = None
-    for theme_id, theme_rgb in THEME_RGB.items():
-        dist = sum((a - b) ** 2 for a, b in zip(rgb, theme_rgb))
-        if best_dist is None or dist < best_dist:
-            best_dist = dist
-            best_id = theme_id
-    return best_id
+# Color lives in the RGB picker / Color preset selector. Effects contain
+# only shows and multi-color themes; Solid color exits a running show.
+SOLID_COLOR_EFFECT = "Solid color"
+EFFECT_LIST = [SOLID_COLOR_EFFECT] + [
+    THEME_NAMES[tid] for tid in sorted(THEME_NAMES) if tid not in SOLID_THEME_IDS
+]
 
 
 async def async_setup_entry(
@@ -160,7 +150,7 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
             return None
         # Programme 46 is the app's custom-colour state: the device
         # reports the actual RGB it is showing.
-        if device.theme == 46:
+        if device.theme in (45, 46):
             return device.rgb
         # For a solid-colour programme, show the colour the device
         # reports; fall back to the programme's own colour when the
@@ -177,6 +167,8 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
         device = self._device
         if device is None or device.theme is None:
             return None
+        if device.theme in SOLID_THEME_IDS or device.theme in (45, 46):
+            return SOLID_COLOR_EFFECT
         return THEME_NAMES.get(device.theme)
 
     @property
@@ -221,19 +213,24 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
             return
         client = self.coordinator.client
 
-        if ATTR_EFFECT in kwargs:
-            theme_id = THEME_ID_BY_NAME.get(kwargs[ATTR_EFFECT])
-            if theme_id is not None:
-                await self.hass.async_add_executor_job(
-                    client.set_theme, device, theme_id
-                )
         if ATTR_RGB_COLOR in kwargs:
-            # The app sets solid colours by programme byte, so map the
-            # requested colour to the nearest solid-colour programme.
-            theme_id = _nearest_theme_id(tuple(kwargs[ATTR_RGB_COLOR]))
+            # Explicit RGB wins if an automation supplies both color and effect.
             await self.hass.async_add_executor_job(
-                client.set_theme, device, theme_id
+                client.set_rgb, device, tuple(kwargs[ATTR_RGB_COLOR])
             )
+        elif ATTR_EFFECT in kwargs:
+            effect = kwargs[ATTR_EFFECT]
+            if effect == SOLID_COLOR_EFFECT:
+                if device.last_color_theme is not None:
+                    await self.hass.async_add_executor_job(client.set_theme, device, device.last_color_theme)
+                else:
+                    await self.hass.async_add_executor_job(
+                        client.set_rgb, device, device.last_rgb or (255, 255, 255)
+                    )
+            else:
+                theme_id = THEME_ID_BY_NAME.get(effect)
+                if theme_id is not None:
+                    await self.hass.async_add_executor_job(client.set_theme, device, theme_id)
         if ATTR_BRIGHTNESS in kwargs:
             percent = round(kwargs[ATTR_BRIGHTNESS] * 100 / 255)
             if percent <= 0:
