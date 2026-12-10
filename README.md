@@ -156,7 +156,7 @@ properties, and not every function in the official app is implemented.
 
 ## Credits And Attribution
 
-NOMA Cloud builds on [Kris Rice's original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
+NOMA Cloud builds on [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
 
 | Project / contributor | Contribution or reference used |
 | --- | --- |

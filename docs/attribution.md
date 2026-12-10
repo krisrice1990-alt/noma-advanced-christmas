@@ -1,6 +1,6 @@
 # Attribution and evidence
 
-The Christmas backend originates in [Kris Rice's NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097). The public README credits the source projects directly; this page preserves the more detailed audit trail.
+The Christmas backend originates in [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097). The public README credits the source projects directly; this page preserves the more detailed audit trail.
 
 Base: [mnfjorge/hacs-nomaiq](https://github.com/mnfjorge/hacs-nomaiq), commit `be5af22` (GPL-3.0). Original garage-cover/light entity identifiers are preserved.
 
