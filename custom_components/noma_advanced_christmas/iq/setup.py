@@ -24,5 +24,7 @@ async def setup_coordinator(hass, entry):
     except NomaError as err:
         raise ConfigEntryNotReady(str(err)) from err
     coordinator = NomaIQDataUpdateCoordinator(hass, entry, transport)
-    await coordinator.async_config_entry_first_refresh()
+    from ..providers import first_refresh
+
+    await first_refresh(coordinator, entry)
     return coordinator

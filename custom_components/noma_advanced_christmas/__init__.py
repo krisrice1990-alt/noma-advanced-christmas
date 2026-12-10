@@ -111,7 +111,9 @@ async def setup_christmas(hass, entry):
 
     # First refresh logs in and fetches the device list; it raises
     # ConfigEntryAuthFailed / ConfigEntryNotReady on failure.
-    await coordinator.async_config_entry_first_refresh()
+    from .providers import first_refresh
+
+    await first_refresh(coordinator, entry)
 
     # The client owns MQTT retries, including a failed first connection.
     # Entities remain unavailable until MQTT connects; REST is discovery only.

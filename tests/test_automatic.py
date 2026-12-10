@@ -281,3 +281,35 @@ async def test_full_entry_setup_unload_has_two_sessions_and_one_entry(monkeypatc
     assert not hass.data[DOMAIN]
     c.client.async_stop.assert_awaited_once()
     iq.async_shutdown.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_late_recovery_respects_ha_loaded_entry_gate():
+    from homeassistant.config_entries import ConfigEntryState
+    from custom_components.noma_advanced_christmas.providers import first_refresh
+
+    c = SimpleNamespace(
+        async_config_entry_first_refresh=AsyncMock(
+            side_effect=AssertionError("setup-only API")
+        ),
+        _async_update_data=AsyncMock(return_value={"device": "state"}),
+        async_set_updated_data=Mock(),
+    )
+    await first_refresh(c, SimpleNamespace(state=ConfigEntryState.LOADED))
+    c.async_config_entry_first_refresh.assert_not_called()
+    c.async_set_updated_data.assert_called_once_with({"device": "state"})
+
+
+@pytest.mark.asyncio
+async def test_late_refresh_transport_failure_stays_retryable():
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+    from custom_components.noma_advanced_christmas.providers import first_refresh
+
+    c = SimpleNamespace(
+        _async_update_data=AsyncMock(side_effect=UpdateFailed("offline")),
+        async_set_updated_data=Mock(),
+    )
+    with pytest.raises(ConfigEntryNotReady):
+        await first_refresh(c, SimpleNamespace(state=ConfigEntryState.LOADED))
+    c.async_set_updated_data.assert_not_called()

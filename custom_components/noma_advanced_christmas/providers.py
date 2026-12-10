@@ -38,3 +38,24 @@ async def setup_platform(hass, entry, add_entities, platform, christmas_setup=No
             await setup_iq()
     elif christmas_setup:
         await christmas_setup(hass, entry, add_entities)
+
+
+async def first_refresh(coordinator, entry):
+    """Initial setup uses HA's setup gate; late recovery seeds a new coordinator."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.exceptions import ConfigEntryNotReady
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+
+    if (
+        getattr(entry, "state", ConfigEntryState.SETUP_IN_PROGRESS)
+        is ConfigEntryState.SETUP_IN_PROGRESS
+    ):
+        await coordinator.async_config_entry_first_refresh()
+        return
+    # HA forbids async_config_entry_first_refresh once the shared entry is loaded.
+    # The backend's update method already normalizes authentication/transport errors.
+    try:
+        data = await coordinator._async_update_data()
+    except UpdateFailed as err:
+        raise ConfigEntryNotReady("NOMA service is temporarily unavailable") from err
+    coordinator.async_set_updated_data(data)
