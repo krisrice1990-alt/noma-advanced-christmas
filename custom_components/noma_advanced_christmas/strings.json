@@ -20,17 +20,17 @@
       "credentials": {
         "data": {
           "email": "Email",
-          "password": "Password"
+          "password": "Password",
+          "provider": "Account services"
         },
-        "description": "Sign in with the credentials for the product line you selected. Advanced Christmas and NOMA iQ use separate app accounts.",
+        "description": "Enter your NOMA email and password. NOMA Cloud checks both Advanced Christmas and NOMA iQ automatically and connects whichever services accept these credentials.",
         "title": "NOMA Cloud"
       },
-      "user": {
-        "title": "NOMA Cloud",
-        "description": "Choose the app that manages your devices.",
-        "menu_options": {
-          "christmas": "NOMA Advanced Christmas",
-          "iq": "NOMA iQ"
+      "reconfigure": {
+        "title": "Automatic account discovery",
+        "description": "Re-enter your password to check both NOMA services with this account. Existing entity identifiers are preserved.",
+        "data": {
+          "password": "Password"
         }
       }
     }

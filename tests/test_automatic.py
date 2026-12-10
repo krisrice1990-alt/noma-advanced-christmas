@@ -1,0 +1,283 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+import pytest
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from custom_components.noma_advanced_christmas.automatic import AutomaticAccount
+from custom_components.noma_advanced_christmas.providers import (
+    CHRISTMAS,
+    IQ,
+    setup_platform,
+)
+from custom_components.noma_advanced_christmas import config_flow as flows
+from custom_components.noma_advanced_christmas import diagnostics
+from custom_components.noma_advanced_christmas.const import DOMAIN
+from custom_components.noma_advanced_christmas.api import NomaAuthError, NomaApiError
+
+
+def coordinator():
+    return SimpleNamespace(
+        data={},
+        client=SimpleNamespace(async_stop=AsyncMock()),
+        async_shutdown=AsyncMock(),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("working", [{CHRISTMAS}, {IQ}, {CHRISTMAS, IQ}])
+async def test_independent_provider_success(working):
+    async def factory(provider):
+        if provider not in working:
+            raise ConfigEntryAuthFailed("not registered")
+        return coordinator()
+
+    runtime = AutomaticAccount(None, None, factory)
+    await runtime.start()
+    assert set(runtime.coordinators) == working
+    assert not runtime.pending
+    await runtime.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("network", [False, True])
+async def test_neither_provider_success(network):
+    factory = AsyncMock(
+        side_effect=ConfigEntryNotReady("offline")
+        if network
+        else ConfigEntryAuthFailed("rejected")
+    )
+    runtime = AutomaticAccount(None, None, factory)
+    with pytest.raises(ConfigEntryNotReady if network else ConfigEntryAuthFailed):
+        await runtime.start()
+
+
+@pytest.mark.asyncio
+async def test_partial_outage_recovers_and_discovers_once(monkeypatch):
+    c, iq = coordinator(), coordinator()
+    failures = [True]
+
+    async def factory(provider):
+        if provider == CHRISTMAS:
+            return c
+        if failures:
+            failures.pop()
+            raise ConfigEntryNotReady("offline")
+        return iq
+
+    runtime = AutomaticAccount(None, None, factory)
+    await runtime.start()
+    assert runtime.pending == {IQ}
+    discovered = AsyncMock()
+    await runtime.when_ready(IQ, discovered)
+    discovered.assert_not_called()
+    await runtime._retry()
+    discovered.assert_awaited_once()
+    assert runtime.coordinators[CHRISTMAS] is c
+    assert runtime.coordinators[IQ] is iq
+    await runtime._retry()
+    discovered.assert_awaited_once()
+    await runtime.async_shutdown()
+    c.client.async_stop.assert_awaited_once()
+    c.async_shutdown.assert_awaited_once()
+    iq.async_shutdown.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_retry_backoff_and_unload_cancellation(monkeypatch):
+    from custom_components.noma_advanced_christmas import automatic
+
+    timers = []
+    cancel = Mock()
+    monkeypatch.setattr(
+        automatic,
+        "async_call_later",
+        lambda hass, delay, cb: timers.append(delay) or cancel,
+    )
+
+    async def factory(provider):
+        if provider == CHRISTMAS:
+            return coordinator()
+        raise ConfigEntryNotReady("offline")
+
+    runtime = AutomaticAccount(None, None, factory)
+    await runtime.start()
+    runtime.start_retry()
+    await runtime._retry()
+    assert timers == [60, 120]
+    await runtime.async_shutdown()
+    cancel.assert_called_once()
+    await runtime._retry()
+    assert timers == [60, 120]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_waits_for_both_startup_attempts():
+    import asyncio
+
+    c = coordinator()
+
+    async def factory(provider):
+        if provider == CHRISTMAS:
+            await asyncio.sleep(0)
+            return c
+        raise RuntimeError("unexpected")
+
+    runtime = AutomaticAccount(None, None, factory)
+    with pytest.raises(RuntimeError):
+        await runtime.start()
+    await runtime.async_shutdown()
+    c.client.async_stop.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("working", [{CHRISTMAS}, {IQ}, {CHRISTMAS, IQ}])
+async def test_validation_tries_both_without_writes(monkeypatch, working):
+    seen = []
+    original = flows.NomaConfigFlow._validate_provider
+
+    async def validate(self, email, password):
+        if self._provider == "auto":
+            return await original(self, email, password)
+        seen.append((self._provider, email, password))
+        if self._provider not in working:
+            raise NomaAuthError("missing")
+
+    monkeypatch.setattr(flows.NomaConfigFlow, "_validate_provider", validate)
+    f = flows.NomaConfigFlow()
+    f.hass = SimpleNamespace()
+    await f._validate_provider("test@example.invalid", "unused")
+    assert {p for p, e, pw in seen} == {CHRISTMAS, IQ}
+    assert set(f._detected) == working
+
+
+@pytest.mark.asyncio
+async def test_one_entry_routes_both_platforms_without_duplicates(monkeypatch):
+    import custom_components.noma_advanced_christmas.iq.light as iq_light
+
+    runtime = AutomaticAccount(None, None, None)
+    runtime.coordinators = {CHRISTMAS: coordinator(), IQ: coordinator()}
+    hass = SimpleNamespace(data={DOMAIN: {"entry": runtime}})
+    entry = SimpleNamespace(
+        entry_id="entry", data={"provider": "auto"}, runtime_data=runtime
+    )
+    iq = AsyncMock()
+    christmas = AsyncMock()
+    monkeypatch.setattr(iq_light, "async_setup_entry", iq)
+    add = Mock()
+    await setup_platform(hass, entry, add, "light", christmas)
+    iq.assert_awaited_once_with(hass, entry, add)
+    christmas.assert_awaited_once_with(hass, entry, add)
+
+
+@pytest.mark.asyncio
+async def test_automatic_diagnostics_omit_credentials():
+    runtime = AutomaticAccount(None, None, None)
+    runtime.status = {CHRISTMAS: "connected", IQ: "not_authenticated"}
+    runtime.coordinators = {CHRISTMAS: coordinator()}
+    hass = SimpleNamespace(data={DOMAIN: {"entry": runtime}})
+    entry = SimpleNamespace(
+        entry_id="entry", data={"provider": "auto", "password": "must-not-leak"}
+    )
+    result = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert "must-not-leak" not in str(result)
+    assert result["services"][IQ]["status"] == "not_authenticated"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (NomaAuthError("missing"), NomaAuthError),
+        (NomaApiError("offline"), NomaApiError),
+    ],
+)
+async def test_reauth_does_not_drop_previously_linked_service(
+    monkeypatch, failure, expected
+):
+    original = flows.NomaConfigFlow._validate_provider
+
+    async def validate(self, email, password):
+        if self._provider == "auto":
+            return await original(self, email, password)
+        if self._provider == IQ:
+            raise failure
+
+    monkeypatch.setattr(flows.NomaConfigFlow, "_validate_provider", validate)
+    f = flows.NomaConfigFlow()
+    f.hass = SimpleNamespace()
+    f._required_providers = [CHRISTMAS, IQ]
+    with pytest.raises(expected):
+        await f._validate_provider("test@example.invalid", "unused")
+
+
+@pytest.mark.asyncio
+async def test_existing_service_auth_loss_requests_reauth():
+    entry = SimpleNamespace(
+        data={"detected_providers": [IQ]}, async_start_reauth=Mock()
+    )
+    runtime = AutomaticAccount(
+        SimpleNamespace(),
+        entry,
+        AsyncMock(side_effect=ConfigEntryAuthFailed("expired")),
+    )
+    await runtime._connect(IQ)
+    entry.async_start_reauth.assert_called_once()
+    assert not runtime.pending
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_preserves_existing_entry(monkeypatch):
+    f = flows.NomaConfigFlow()
+    f.hass = SimpleNamespace()
+    entry = SimpleNamespace(entry_id="one", data={"email": "test@example.invalid"})
+    f._get_reconfigure_entry = Mock(return_value=entry)
+    f._async_current_entries = Mock(return_value=[entry])
+    f._validate_provider = AsyncMock()
+    f.async_update_reload_and_abort = Mock()
+    await f.async_step_reconfigure({"password": "unused"})
+    assert f.async_update_reload_and_abort.call_args.args[0] is entry
+    assert (
+        f.async_update_reload_and_abort.call_args.kwargs["data_updates"]["provider"]
+        == "auto"
+    )
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_blocks_duplicate_account_entries():
+    f = flows.NomaConfigFlow()
+    f.hass = SimpleNamespace()
+    entry = SimpleNamespace(entry_id="one", data={"email": "test@example.invalid"})
+    other = SimpleNamespace(entry_id="two", data={"email": "test@example.invalid"})
+    f._get_reconfigure_entry = Mock(return_value=entry)
+    f._async_current_entries = Mock(return_value=[entry, other])
+    f.async_abort = Mock(return_value={"reason": "already_configured"})
+    assert (await f.async_step_reconfigure())["reason"] == "already_configured"
+
+
+@pytest.mark.asyncio
+async def test_full_entry_setup_unload_has_two_sessions_and_one_entry(monkeypatch):
+    import custom_components.noma_advanced_christmas as integration
+    from custom_components.noma_advanced_christmas.iq import setup as iq_setup
+
+    c, iq = coordinator(), coordinator()
+    monkeypatch.setattr(integration, "setup_christmas", AsyncMock(return_value=c))
+    monkeypatch.setattr(iq_setup, "setup_coordinator", AsyncMock(return_value=iq))
+    hass = SimpleNamespace(
+        data={},
+        config_entries=SimpleNamespace(
+            async_forward_entry_setups=AsyncMock(),
+            async_unload_platforms=AsyncMock(return_value=True),
+            async_update_entry=Mock(),
+        ),
+    )
+    entry = SimpleNamespace(
+        entry_id="one", data={"provider": "auto", "detected_providers": [CHRISTMAS, IQ]}
+    )
+    assert await integration.async_setup_entry(hass, entry)
+    assert len(hass.data[DOMAIN]) == 1
+    assert set(entry.runtime_data.coordinators) == {CHRISTMAS, IQ}
+    forwarded = hass.config_entries.async_forward_entry_setups.call_args.args[1]
+    assert len(forwarded) == len(set(forwarded))
+    assert await integration.async_unload_entry(hass, entry)
+    assert not hass.data[DOMAIN]
+    c.client.async_stop.assert_awaited_once()
+    iq.async_shutdown.assert_awaited_once()

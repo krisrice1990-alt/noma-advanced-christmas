@@ -47,20 +47,23 @@ EFFECT_LIST = [SOLID_COLOR_EFFECT] + [
 ]
 
 
-async def async_setup_entry(
+async def async_setup_entry(hass, entry, async_add_entities):
+    from .providers import setup_platform
+
+    await setup_platform(
+        hass, entry, async_add_entities, "light", _async_setup_christmas
+    )
+
+
+async def _async_setup_christmas(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up NOMA lights from a config entry."""
-    from .providers import is_iq
+    from .providers import christmas_coordinator
 
-    if is_iq(entry):
-        from .iq.light import async_setup_entry as setup_iq
-
-        await setup_iq(hass, entry, async_add_entities)
-        return
-    coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: NomaCoordinator = christmas_coordinator(hass, entry)
 
     # Register hub devices first so products can link to them with
     # via_device_id (the current HA device-registry form).

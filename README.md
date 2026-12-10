@@ -12,8 +12,10 @@
 ## What It Does
 
 NOMA Cloud brings NOMA Advanced Christmas and NOMA iQ devices into Home Assistant.
-Choose the app that manages your devices during setup, then sign in with that
-app's account. Add both product lines if you use both apps.
+Enter your email and password once. NOMA Cloud checks both services and connects
+whichever accounts accept those credentials, within one Home Assistant entry.
+The services still have independent sessions; an account must exist on each
+service for its devices to be discovered.
 
 Advanced Christmas uses the app's cloud service for discovery and live MQTT
 updates. NOMA iQ uses the Ayla cloud service and refreshes device state every
@@ -34,7 +36,9 @@ updates. NOMA iQ uses the Ayla cloud service and refreshes device state every
   and door/window and leak sensors.
 - Controls created from the device's reported model and properties; write
   controls require properties the cloud reports as writable.
-- Separate account entries for Advanced Christmas and iQ, even with the same email.
+- One login form and one entry for both services when they share credentials.
+- Independent sessions: an absent account does not block the service that works.
+- Temporary service outages retry in the background without unloading the other service.
 - Automatic MQTT recovery and serialized iQ session renewal.
 - Existing Advanced Christmas account and entity identifiers preserved.
 - No device-control writes during discovery, startup or reload.
@@ -83,10 +87,21 @@ versions for this repository in HACS to select a beta.
 
 ## Setup
 
-1. Choose **NOMA Advanced Christmas** or **NOMA iQ**.
-2. Enter the email and password for that app account.
-3. Allow device discovery to finish.
-4. Add another integration entry for the other product line if needed.
+1. Enter your NOMA email and password once.
+2. NOMA Cloud checks Advanced Christmas and NOMA iQ and discovers devices from
+   each service that accepts those credentials.
+3. If only one account exists, that service works normally. A temporary outage
+   on the other service is retried with backoff; rejected credentials are not
+   repeatedly retried in the background.
+
+If the apps use different credentials, enable **Advanced options** in the Add
+integration dialog and select a specific service under **Account services**.
+Add the other service with its own credentials.
+
+Existing single-service entries stay unchanged after updating. To opt an existing
+entry into automatic discovery, use **Reconfigure** and re-enter the password.
+Existing entity IDs are preserved. Do not convert an entry while another entry
+already connects the same service/account.
 
 ### Advanced Christmas Controls
 
@@ -115,8 +130,9 @@ See [installation and migration](INSTALL.md).
 
 **Sign-in fails**
 
-Confirm that you selected the app that owns the devices and entered its app
-credentials. Use Home Assistant's reauthentication prompt if the password changed.
+Confirm the credentials work in at least one official app. Matching email
+addresses do not create a shared vendor account. Use Home Assistant's
+reauthentication prompt if the password changed.
 
 **A device is unavailable**
 

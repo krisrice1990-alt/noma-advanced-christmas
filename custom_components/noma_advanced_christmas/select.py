@@ -30,20 +30,23 @@ from .protocol import NomaDevice, normalize_mac
 OPTIONS = [EFFECT_MODE_NAMES[mode] for mode in sorted(EFFECT_MODE_NAMES)]
 
 
-async def async_setup_entry(
+async def async_setup_entry(hass, entry, async_add_entities):
+    from .providers import setup_platform
+
+    await setup_platform(
+        hass, entry, async_add_entities, "select", _async_setup_christmas
+    )
+
+
+async def _async_setup_christmas(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up NOMA animation-mode selects from a config entry."""
-    from .providers import is_iq
+    from .providers import christmas_coordinator
 
-    if is_iq(entry):
-        from .iq.select import async_setup_entry as setup_iq
-
-        await setup_iq(hass, entry, async_add_entities)
-        return
-    coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator: NomaCoordinator = christmas_coordinator(hass, entry)
     registry = dr.async_get(hass)
     hub_ids: dict[str, str] = {}
     for device in coordinator.data.values():

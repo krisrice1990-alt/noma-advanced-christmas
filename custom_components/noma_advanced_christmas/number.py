@@ -15,13 +15,23 @@ from .coordinator import NomaCoordinator
 from .protocol import NomaDevice, normalize_mac
 
 
-async def async_setup_entry(
+async def async_setup_entry(hass, entry, async_add_entities):
+    from .providers import setup_platform
+
+    await setup_platform(
+        hass, entry, async_add_entities, "number", _async_setup_christmas
+    )
+
+
+async def _async_setup_christmas(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up NOMA speed numbers from a config entry."""
-    coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    from .providers import christmas_coordinator
+
+    coordinator: NomaCoordinator = christmas_coordinator(hass, entry)
     registry = dr.async_get(hass)
     hub_ids: dict[str, str] = {}
     for device in coordinator.data.values():

@@ -18,10 +18,12 @@ def flow():
 
 
 @pytest.mark.asyncio
-async def test_family_menu():
+async def test_default_is_one_automatic_credentials_form():
     f = flow()
     await f.async_step_user()
-    assert f.async_show_menu.call_args.kwargs["menu_options"] == ["christmas", "iq"]
+    assert f._provider == "auto"
+    assert f.async_show_form.call_args.kwargs["step_id"] == "credentials"
+    f.async_show_menu.assert_not_called()
 
 
 @pytest.mark.asyncio
