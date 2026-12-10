@@ -5,7 +5,7 @@ The combined integration is currently a beta proposed in the repository pull req
 ## New installation
 
 1. Obtain the combined PR branch (or a release after it is merged).
-2. Copy the entire `custom_components/noma_advanced_christmas` directory into your Home Assistant configuration's `custom_components` directory. Keep the directory name unchanged.
+2. For a published release, download `noma-cloud.zip` and extract its contents into `/config/custom_components/noma_advanced_christmas`. The ZIP has `manifest.json` at its root, as required by HACS. When testing a source branch instead, copy its entire `custom_components/noma_advanced_christmas` directory into your configuration's `custom_components` directory. Keep that directory name unchanged.
 3. Restart Home Assistant to load the newly installed Python code.
 4. Go to Settings → Devices & services → Add integration → **NOMA Cloud**.
 5. Choose the app family, then sign in using that app's email and password. Advanced Christmas and iQ have separate app accounts.

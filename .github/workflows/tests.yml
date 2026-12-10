@@ -14,3 +14,5 @@ jobs:
       - run: uv pip install --python .venv/bin/python -r requirements-test.txt ruff
       - run: .venv/bin/ruff check custom_components tests
       - run: .venv/bin/python -m pytest -q
+      - run: .venv/bin/python scripts/build_release.py
+      - run: unzip -t dist/noma-cloud.zip
