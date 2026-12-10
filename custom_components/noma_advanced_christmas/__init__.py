@@ -17,14 +17,44 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import NomaClient
 from .const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
 from .coordinator import NomaCoordinator
+from .providers import is_iq
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.NUMBER, Platform.SELECT]
 
+IQ_PLATFORMS = [
+    Platform.LIGHT,
+    Platform.COVER,
+    Platform.CLIMATE,
+    Platform.HUMIDIFIER,
+    Platform.FAN,
+    Platform.SWITCH,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+]
+
+
+def platforms_for(entry):
+    return IQ_PLATFORMS if is_iq(entry) else PLATFORMS
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up NOMA Advanced Christmas from a config entry."""
+    if is_iq(entry):
+        from .iq.setup import setup_coordinator
+
+        coordinator = await setup_coordinator(hass, entry)
+        entry.runtime_data = coordinator
+        hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+        try:
+            await hass.config_entries.async_forward_entry_setups(entry, IQ_PLATFORMS)
+        except Exception:
+            hass.data[DOMAIN].pop(entry.entry_id, None)
+            await coordinator.async_shutdown()
+            raise
+        return True
     session = async_get_clientsession(hass)
     client = NomaClient(
         session,
@@ -53,8 +83,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(
+        entry, platforms_for(entry)
+    )
     if unload_ok:
         coordinator: NomaCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
-        await coordinator.client.async_stop()
+        if is_iq(entry):
+            await coordinator.async_shutdown()
+        else:
+            await coordinator.client.async_stop()
     return unload_ok

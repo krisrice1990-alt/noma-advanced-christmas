@@ -1,134 +1,64 @@
-# NOMA Advanced Christmas — Home Assistant integration
+# NOMA Cloud
 
-Control **Gemmy NOMA Advanced Christmas** lights from Home Assistant:
+![NOMA Cloud](custom_components/noma_advanced_christmas/brand/logo.png)
 
-- **Gen 1** Voice Command string lights (direct Wi-Fi, no hub)
-- **Gen 2 / Smart 2.0** products through the NOMA Advanced Smart 2.0 Hub
-  (string lights, wireform snowman / reindeer, Airblown inflatable trio,
-  and every other product type the app supports)
+One Home Assistant integration for **NOMA Advanced Christmas** and **NOMA iQ** app accounts. Choose the product line during setup; add both accounts if you use both apps.
 
-This is an unofficial, community integration. It works by talking to the
-same cloud service, in the same way, as the official NOMA Advanced
-Christmas app — because that is the only way these products can be
-controlled. It was built from a careful study of the official app
-(v4.2.2).
+Unofficial community software. NOMA Cloud is the integration name, not a vendor product or a claim of support for every NOMA-branded device.
 
-## What you get
+## Product lines
 
-- One **light** entity per product: on/off, brightness, exact RGB color,
-  and shows/multicolor themes as HA effects (Christmas LightShow,
-  Rainbow Wave, Frozen Fire, Halloween, …).
-- A **Color preset** selector for the app's named solid colors and whites.
-  These are no longer duplicated in the effect menu.
-- One **animation** select entity per product (Steady / Glimmer /
-  Chasing, the app's separate animation-mode choice).
-- One **speed** number entity per product (animation speed).
-- Hubs appear as devices in Home Assistant, with their products
-  attached under them. Gen 1 lights appear as their own devices.
-- State updates arrive by push from the cloud, with a slow background
-  refresh (every 5 minutes) as a safety net. If the cloud reports a
-  product offline, or the cloud connection drops, the entity honestly
-  shows as unavailable instead of pretending.
+| App | Connection | Controls |
+|---|---|---|
+| NOMA Advanced Christmas | REST discovery and AWS IoT MQTT push | Gen 1 Wi-Fi strings and Smart 2.0 hub products: RGB picker, brightness, color presets, shows/effects, animation and speed |
+| NOMA iQ | Ayla cloud polling, every 30 seconds | Lights and RGBIC strips, plugs and power bars, AC, humidifiers, dehumidifier, fan, purifier, garage door opener, watering controller and contact/leak sensors |
 
-## Requirements
+The iQ implementation includes **29 app-derived model profiles**. Entities appear only when the account reports the matching properties; controls require writable properties. See the [model coverage matrix](docs/model-coverage.md) for exact models and limitations.
 
-- Home Assistant 2024.8 or newer (developed against current HA).
-- A working NOMA Advanced Christmas **app account** (email + password),
-  with your lights/hub already set up in the official app.
-- Internet access from Home Assistant. **This is a cloud integration:**
-  if Gemmy/Echo's cloud service ever shuts down, the app and this
-  integration stop working together. There is no local control — the
-  products do not offer any.
+**Excluded:** the Tuya-backed smart lock and Smoke/CO Alarm. Use an appropriate Tuya integration for those devices. Grow-light spectrum selection, onboarding, firmware updates, app schedules and cloud automations are not implemented here.
 
 ## Install
 
-### Manual copy (used for the first test installs)
+Requirements: Home Assistant **2026.12 or newer** (the version used for validation), internet access, and devices already configured in their official app.
 
-1. Download `noma-advanced-christmas-v0.3.0.zip` and unzip it.
-2. Copy the `custom_components` folder into your Home Assistant
-   **config** folder, merging with the `custom_components` folder that
-   may already be there. You should end up with
-   `config/custom_components/noma_advanced_christmas/manifest.json`.
-3. Restart Home Assistant.
-4. Go to **Settings → Devices & services → Add integration**, search
-   for **NOMA Advanced Christmas**, and sign in with your app email and
-   password.
+### HACS
 
-### HACS (custom repository)
+1. Add `https://github.com/krisrice1990-alt/noma-advanced-christmas` as a custom **Integration** repository.
+2. Download **NOMA Cloud** and restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration → NOMA Cloud**.
+4. Choose **NOMA Advanced Christmas** or **NOMA iQ**, then enter the credentials for that app.
+5. Repeat for the other product line if needed. The same email can be used for both account families.
 
-1. In HACS, open the ⋮ menu → **Custom repositories**.
-2. Add this repository's URL, category **Integration**, then download
-   **NOMA Advanced Christmas**.
-3. Restart Home Assistant and add the integration as above.
+The combined version is proposed in PR #1; it is not available on the default branch until merged. For manual review/testing, use that PR's branch and copy `custom_components/noma_advanced_christmas` into your Home Assistant configuration's `custom_components` directory. See [installation and migration](INSTALL.md).
 
-## Notes and limits (v0.2.0)
+## Controls
 
-- **Colour:** the app sets solid colours by programme, so picking an
-  exact RGB colour in HA picks the nearest solid-colour programme.
-  The 44 named programmes under **Effects** are exact: each one sends
-  the same programme byte the app sends for it.
-- The RGB picker sets the whole product to one exact color using the app's
-  palette commands. Editing individual bulbs or saved DIY shows is not exposed.
-- **Timers** set inside the app keep working; HA timers/automations can
-  be used as well.
-- **Airblown** products get the standard light controls; music
-  playing/song/volume show as entity attributes when reported.
-- Your account password is stored only in Home Assistant's config
-  entry, the same as any other cloud integration. It is never sent
-  anywhere except to NOMA's own login service.
-- Device MAC addresses are treated as private in diagnostics and logs:
-  on this system, knowing a MAC is most of what is needed to control a
-  light, so diagnostics mask them.
+Advanced Christmas keeps solid colors in the RGB picker and **Color preset** selector. **Effects** contains shows and multicolor themes; **Animation** controls Steady/Glimmer/Chasing, with a separate speed control. RGB is encoded using the app's real command format.
 
-## Support
+NOMA iQ uses the reported model and properties. RGBIC has separate RGB/white modes and device-reported effects; unavailable effect definitions are not invented. Garage-door commands require a known state before issuing the app's toggle action. Discovery and startup do not change device settings.
 
-This integration is not affiliated with Gemmy Industries, Canadian
-Tire, or NOMA. Product names are trademarks of their owners.
+## Updating and recovery
 
-## Recovery and branding (0.2.1)
+Existing Advanced Christmas accounts remain configured, with their entity identifiers preserved. The internal `noma_advanced_christmas` folder/domain intentionally stays unchanged to avoid breaking existing installations; the displayed name is NOMA Cloud.
 
-- MQTT startup failures and disconnected sessions retry every 60 seconds.
-- Credential-fetch, socket and TLS failures leave the renewal/recovery task running.
-- Unloading waits for an in-progress connection attempt and then closes it.
-- Failed MQTT publishes raise an error without committing optimistic state;
-  successfully queued QoS 0 messages are not proof of physical execution.
-- Official NOMA Advanced Christmas app artwork is bundled locally.
-  Local integration brand images require Home Assistant 2026.3 or newer.
+A standalone NOMA iQ integration is a different integration domain. Migration is **manual**, not an automatic registry conversion: disable the old iQ entry, add its account to NOMA Cloud, and check dashboards/automations before removing the old installation. Do not run both against the same account during migration.
 
-Offline regression tests (requires aiohttp and paho-mqtt):
+Christmas MQTT retries recover from initial connection failures and renew temporary credentials without discarding a working connection first. iQ refreshes expired sessions with serialized renewal and retries one unauthorized request. Rejected credentials start Home Assistant's reauthentication flow. Network failures remain retryable; devices are not optimistically marked changed by a dispatched command.
+
+## Validation status
+
+The Advanced Christmas code includes the previously tested RGB and reconnection work. The combined provider flow and iQ code have automated offline tests against Home Assistant 2026.12.1. **No NOMA iQ account or physical iQ device was available.** Model coverage is software implementation evidence, not hardware certification. This combined beta has not been installed on Jean's Home Assistant.
+
+Run the offline suite on a development machine:
 
 ```sh
-python3 tests/test_codec.py
-python3 tests/test_recovery.py
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -r requirements-test.txt
+.venv/bin/python -m pytest -q
 ```
 
-## Colors, effects and animation (0.3.0)
+## Privacy and attribution
 
-- **RGB picker:** sends the selected red, green and blue values exactly,
-  without snapping to a named color. All bulbs receive the same RGB.
-- **Color preset:** the app's 21 native solid-color and white presets.
-- **Effect:** the 23 built-in shows/multicolor themes, plus **Solid color**
-  to leave a show and return to the last color chosen in HA during this session
-  (pure white if no previous color is known). Native white presets are restored
-  through the preset command rather than approximated with RGB.
-- **Animation:** Steady / Glimmer / Chasing. Like the app, this control is
-  unavailable during the five self-contained LightShow programs.
-- **Speed:** available for animated colors/themes and the built-in shows;
-  unavailable in Steady mode where changing it has no visible effect.
+App credentials are stored by Home Assistant in its config entry. Diagnostics redact Christmas credentials and mask device addresses; iQ diagnostics report model/availability/property names without property values or account credentials. Do not post authentication material in issues.
 
-RGB selection preserves the chosen color animation, except when leaving a
-self-contained LightShow, where it starts steady. Custom-color animation/speed
-use the app's separate commands rather than sending a preset program byte.
-When an automation supplies RGB and an effect together, RGB takes precedence.
-Existing effect service calls using a named color remain accepted for compatibility,
-but color names are no longer offered in the effect menu.
-
-Protocol verification is documented in [RGB-VERIFICATION.md](RGB-VERIFICATION.md).
-For all tests, create a Python 3.14 virtual environment and install the test requirements:
-
-```sh
-python -m pip install -r requirements-test.txt
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests
-```
-
-The APK and decompiled app are private audit artifacts, not part of this package.
+See [attribution and interoperability evidence](docs/attribution.md), the [RGB protocol verification](RGB-VERIFICATION.md), and [GPL-3.0](LICENSE). NOMA branding belongs to its owners. The project is not affiliated with Canadian Tire, NOMA or Gemmy.

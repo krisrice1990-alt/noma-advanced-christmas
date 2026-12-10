@@ -167,9 +167,7 @@ class NomaRestClient:
             ) as resp:
                 body = await resp.json(content_type=None)
                 if resp.status in (400, 401, 403):
-                    raise NomaAuthError(
-                        f"NOMA login rejected (HTTP {resp.status})"
-                    )
+                    raise NomaAuthError(f"NOMA login rejected (HTTP {resp.status})")
                 if resp.status != 200:
                     raise NomaApiError(f"NOMA login failed (HTTP {resp.status})")
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
@@ -276,9 +274,7 @@ async def async_get_guest_credentials(
             ) as resp:
                 body = await resp.json(content_type=None)
                 if resp.status != 200:
-                    raise NomaApiError(
-                        f"Cognito {target} failed (HTTP {resp.status})"
-                    )
+                    raise NomaApiError(f"Cognito {target} failed (HTTP {resp.status})")
                 return body
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise NomaApiError(f"Cognito {target} request failed: {err}") from err
@@ -287,9 +283,7 @@ async def async_get_guest_credentials(
     identity_id = identity.get("IdentityId")
     if not identity_id:
         raise NomaApiError("Cognito GetId returned no identity id")
-    result = await _call(
-        "GetCredentialsForIdentity", {"IdentityId": identity_id}
-    )
+    result = await _call("GetCredentialsForIdentity", {"IdentityId": identity_id})
     creds = result.get("Credentials") or {}
     if not creds.get("AccessKeyId") or not creds.get("SecretKey"):
         raise NomaApiError("Cognito returned no guest credentials")
@@ -323,8 +317,7 @@ def build_iot_websocket_path(creds: AwsGuestCredentials) -> str:
         "X-Amz-SignedHeaders": "host",
     }
     canonical_qs = "&".join(
-        f"{urllib.parse.quote(k, safe='-_.~')}="
-        f"{urllib.parse.quote(v, safe='-_.~')}"
+        f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(v, safe='-_.~')}"
         for k, v in sorted(query.items())
     )
     canonical_request = "\n".join(
@@ -356,9 +349,8 @@ def build_iot_websocket_path(creds: AwsGuestCredentials) -> str:
 
     path = f"/mqtt?{canonical_qs}&X-Amz-Signature={signature}"
     if creds.session_token:
-        path += (
-            "&X-Amz-Security-Token="
-            + urllib.parse.quote(creds.session_token, safe="-_.~")
+        path += "&X-Amz-Security-Token=" + urllib.parse.quote(
+            creds.session_token, safe="-_.~"
         )
     return path
 
@@ -436,9 +428,7 @@ class NomaMqttClient:
         # VERSION1 keeps the 1.x callback signatures used by the handlers
         # below. The guard keeps paho 1.x working too.
         if hasattr(mqtt, "CallbackAPIVersion"):
-            client_kwargs["callback_api_version"] = (
-                mqtt.CallbackAPIVersion.VERSION1
-            )
+            client_kwargs["callback_api_version"] = mqtt.CallbackAPIVersion.VERSION1
         client = mqtt.Client(
             **client_kwargs,
             client_id=str(uuid.uuid4()),
@@ -488,7 +478,9 @@ class NomaMqttClient:
             self._connected = True
             for topic in self._topics:
                 client.subscribe(topic, qos=0)
-            _LOGGER.debug("NOMA MQTT connected; subscribed to %d topics", len(self._topics))
+            _LOGGER.debug(
+                "NOMA MQTT connected; subscribed to %d topics", len(self._topics)
+            )
         else:
             self._connected = False
             _LOGGER.warning("NOMA MQTT connect failed, rc=%s", rc)
@@ -783,8 +775,7 @@ class NomaClient:
         mode = effect if effect is not None else (device.effect or 1)
         raw = EFFECT_MODE_RAW.get(mode, 2)
         speed = (
-            0 if mode == 1
-            else (speed if speed is not None else (device.speed or 5))
+            0 if mode == 1 else (speed if speed is not None else (device.speed or 5))
         )
         self._send(
             device,

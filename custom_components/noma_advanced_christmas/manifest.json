@@ -6,9 +6,10 @@
   "loggers": [
     "custom_components.noma_advanced_christmas"
   ],
-  "name": "NOMA Advanced Christmas",
+  "name": "NOMA Cloud",
   "requirements": [
-    "paho-mqtt==2.1.0"
+    "paho-mqtt==2.1.0",
+    "ayla-iot-unofficial==1.5.0"
   ],
-  "version": "0.3.0"
+  "version": "0.4.0b1"
 }

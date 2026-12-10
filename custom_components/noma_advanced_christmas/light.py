@@ -53,6 +53,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up NOMA lights from a config entry."""
+    from .providers import is_iq
+
+    if is_iq(entry):
+        from .iq.light import async_setup_entry as setup_iq
+
+        await setup_iq(hass, entry, async_add_entities)
+        return
     coordinator: NomaCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     # Register hub devices first so products can link to them with
@@ -222,7 +229,9 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
             effect = kwargs[ATTR_EFFECT]
             if effect == SOLID_COLOR_EFFECT:
                 if device.last_color_theme is not None:
-                    await self.hass.async_add_executor_job(client.set_theme, device, device.last_color_theme)
+                    await self.hass.async_add_executor_job(
+                        client.set_theme, device, device.last_color_theme
+                    )
                 else:
                     await self.hass.async_add_executor_job(
                         client.set_rgb, device, device.last_rgb or (255, 255, 255)
@@ -230,7 +239,9 @@ class NomaLight(CoordinatorEntity[NomaCoordinator], LightEntity):
             else:
                 theme_id = THEME_ID_BY_NAME.get(effect)
                 if theme_id is not None:
-                    await self.hass.async_add_executor_job(client.set_theme, device, theme_id)
+                    await self.hass.async_add_executor_job(
+                        client.set_theme, device, theme_id
+                    )
         if ATTR_BRIGHTNESS in kwargs:
             percent = round(kwargs[ATTR_BRIGHTNESS] * 100 / 255)
             if percent <= 0:
