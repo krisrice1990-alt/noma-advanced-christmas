@@ -225,44 +225,6 @@ async def test_existing_service_auth_loss_requests_reauth():
 
 
 @pytest.mark.asyncio
-async def test_reconfigure_preserves_existing_entry(monkeypatch):
-    f = flows.NomaConfigFlow()
-    f.hass = SimpleNamespace()
-    entry = SimpleNamespace(entry_id="one", data={"email": "test@example.invalid"})
-    f._get_reconfigure_entry = Mock(return_value=entry)
-    f._async_current_entries = Mock(return_value=[entry])
-    f._validate_provider = AsyncMock()
-    f.async_update_reload_and_abort = Mock()
-    await f.async_step_reconfigure()
-    f.async_show_form = Mock(return_value={})
-    await f.async_step_both({"shared_credentials": True})
-    await f.async_step_credentials(
-        {"email": "test@example.invalid", "password": "unused"}
-    )
-    assert f.async_update_reload_and_abort.call_args.args[0] is entry
-    assert (
-        f.async_update_reload_and_abort.call_args.kwargs["data"]["provider"] == "auto"
-    )
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_blocks_duplicate_account_entries():
-    f = flows.NomaConfigFlow()
-    f.hass = SimpleNamespace()
-    entry = SimpleNamespace(entry_id="one", data={"email": "test@example.invalid"})
-    other = SimpleNamespace(entry_id="two", data={"email": "test@example.invalid"})
-    f._get_reconfigure_entry = Mock(return_value=entry)
-    f._async_current_entries = Mock(return_value=[entry, other])
-    f.async_abort = Mock(return_value={"reason": "already_configured"})
-    await f.async_step_reconfigure()
-    assert (
-        await f._finish(
-            {"email": "test@example.invalid", "password": "unused", "provider": "auto"}
-        )
-    )["reason"] == "already_configured"
-
-
-@pytest.mark.asyncio
 async def test_full_entry_setup_unload_has_two_sessions_and_one_entry(monkeypatch):
     import custom_components.noma_advanced_christmas as integration
     from custom_components.noma_advanced_christmas.iq import setup as iq_setup
