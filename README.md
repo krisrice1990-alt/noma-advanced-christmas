@@ -78,8 +78,8 @@ Extract its contents into:
 `manifest.json` should be directly inside that directory. Restart Home Assistant,
 then add **NOMA Cloud** from **Settings > Devices & services > Add integration**.
 
-The combined version is proposed in the NOMA Cloud pull request. A published
-combined release is required before these HACS/release installation steps apply.
+The combined integration is available as a beta release. Enable prerelease
+versions for this repository in HACS to select a beta.
 
 ## Setup
 

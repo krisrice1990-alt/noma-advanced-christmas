@@ -1,6 +1,6 @@
 # NOMA Cloud installation and migration
 
-The combined integration is currently a beta proposed in the repository pull request. Review the validation limitations in README before installing.
+The combined integration is available as a beta release. Review the validation limitations in README before installing.
 
 ## New installation
 
