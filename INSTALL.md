@@ -25,6 +25,6 @@ If credentials are rejected, use the integration's reauthentication prompt for t
 
 After adding hardware, verify each actual control against the device. The iQ suite was validated without a live account; successful automated tests do not establish physical operation.
 
-## Reconfiguring an existing account
+## Configuring an existing account
 
-Existing entries retain their original service selection. Reconfigure offers the same service/shared/separate choices as new setup, while preserving the entry and entity identifiers. Another entry already using a selected service/account is blocked rather than silently merged. Reauthentication of a separate-login entry asks for each original app account's credentials and keeps the same entry.
+Existing entries retain their original service selection. Configure offers the same service/shared/separate choices as new setup, while preserving the entry and entity identifiers. Another entry already using a selected service/account is blocked rather than silently merged. Reauthentication of a separate-login entry asks for each original app account's credentials and keeps the same entry.

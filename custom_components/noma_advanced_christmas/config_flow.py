@@ -14,7 +14,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -40,8 +40,8 @@ async def _async_validate(hass: HomeAssistant, email: str, password: str) -> Non
     await client.async_validate()
 
 
-class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for NOMA Advanced Christmas."""
+class AccountFlowMixin:
+    """Shared validated account steps for setup, reconfigure and Configure."""
 
     VERSION = 1
     _provider = AUTO
@@ -151,7 +151,7 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if wanted & account_keys(entry.data):
                 return self.async_abort(reason="already_configured")
         if target is not None:
-            return self.async_update_reload_and_abort(target, data=data)
+            return self._save_existing(target, data)
         unique_id = ("noma_iq:" if data[CONF_PROVIDER] == IQ else "") + data[
             CONF_EMAIL
         ].lower()
@@ -160,6 +160,9 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=f"NOMA Cloud ({data[CONF_EMAIL]})", data=data
         )
+
+    def _save_existing(self, entry, data):
+        return self.async_update_reload_and_abort(entry, data=data)
 
     def _credentials_schema(self, provider=None):
         target = getattr(self, "_target_entry", None)
@@ -321,3 +324,33 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
             errors=errors,
         )
+
+
+class NomaConfigFlow(AccountFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
+    """Set up NOMA Cloud and provide the normal Configure button."""
+
+    VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return NomaOptionsFlow()
+
+
+class NomaOptionsFlow(AccountFlowMixin, config_entries.OptionsFlow):
+    """Configure account services without creating or removing an entry."""
+
+    async def async_step_init(self, user_input=None):
+        self._target_entry = self.config_entry
+        return self.async_show_menu(
+            step_id="init", menu_options=["christmas", "iq", "both"]
+        )
+
+    def _async_current_entries(self):
+        return self.hass.config_entries.async_entries(DOMAIN)
+
+    def _save_existing(self, entry, data):
+        # Credentials belong to config-entry data, never to options or form results.
+        self.hass.config_entries.async_update_entry(entry, data=data)
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_create_entry(title="", data=dict(entry.options))

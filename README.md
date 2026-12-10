@@ -103,7 +103,7 @@ you use. After setup, a temporary outage on one service retries with backoff whi
 the other stays connected.
 
 Existing entries retain their original service selection and entity IDs.
-**Reconfigure** offers the same service and credential choices. Duplicate
+**Configure** offers the same service and credential choices. Duplicate
 service/account entries are blocked; existing separate entries are not silently
 merged or removed.
 

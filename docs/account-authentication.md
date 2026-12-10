@@ -11,4 +11,4 @@ Setup explicitly selects Christmas, iQ, or both. Single-service selection sends 
 
 Each service retains its own coordinator/session. A temporary startup outage retries with backoff from 60 seconds to 15 minutes without unloading the working service; rejected credentials are not repeatedly submitted. Previously connected services requiring reauthentication cannot be silently discarded when validating a replacement password. Separate-login reauthentication keeps the original account emails and updates both credential pairs in the same entry.
 
-No vendor account is created, no devices are re-paired and no device-control settings are written by discovery. Existing single-service entries retain their original behavior until explicitly reconfigured. No live iQ account was available for validation.
+No vendor account is created, no devices are re-paired and no device-control settings are written by discovery. Existing single-service entries retain their original behavior until explicitly configured. No live iQ account was available for validation.
