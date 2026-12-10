@@ -31,4 +31,12 @@ The last-color shortcut is session-local. It does not reconstruct arbitrary mult
 
 ## Activation
 
-Source version 0.3.0 is staged on server; live installation/restart is awaiting the user's answer.
+Installed on Jean's Home Assistant with the user's explicit approval and restarted once on 2026-12-10.
+- All six installed code/manifest hashes match the tested server source.
+- NOMA config entry loaded; MQTT connected; hub online; no NOMA startup errors.
+- Both light entities expose RGB and the 24-entry cleaned effect list (23 shows/themes plus Solid color).
+- Both Color preset selectors exist with 21 named colors/whites.
+- Both Animation selectors exist with Steady/Glimmer/Chasing; speed entities remain present.
+- Verified through Home Assistant's entity state/capability data, not a browser rendering inspection.
+- The lights remain unavailable because they are unplugged, as the user confirmed.
+- Rollback archive: /config/.codex_backups/noma-before-0.3.0-20261210.tar.gz
