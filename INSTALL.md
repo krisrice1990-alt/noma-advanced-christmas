@@ -7,7 +7,7 @@ NOMA app changes — the NOMA app will keep working exactly as before.
 
 **Before you start, you need:**
 
-- The zip file `noma-advanced-christmas-v0.2.0.zip` (it comes with this
+- The zip file `noma-advanced-christmas-v0.3.0.zip` (it comes with this
   note, or you may already have it).
 - The **email and password for the NOMA Advanced Christmas app**
   account (the one the lights were set up with).
@@ -21,7 +21,7 @@ Home Assistant add-ons like **File Editor**, **Samba share**, or
 **Studio Code Server** can all do this. The Samba way is easiest if
 it's set up:
 
-1. Unzip `noma-advanced-christmas-v0.2.0.zip` on your computer.
+1. Unzip `noma-advanced-christmas-v0.3.0.zip` on your computer.
    Inside there is a folder called `custom_components`.
 2. Open Home Assistant's config folder (with Samba it's the `config`
    share; in File Editor/Studio Code it's the folder that contains

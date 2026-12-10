@@ -37,9 +37,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # ConfigEntryAuthFailed / ConfigEntryNotReady on failure.
     await coordinator.async_config_entry_first_refresh()
 
-    # MQTT push is best-effort at setup time: if AWS is briefly
-    # unreachable the entities still load from the searchlist snapshot
-    # and the coordinator's poll keeps retrying state.
+    # The client owns MQTT retries, including a failed first connection.
+    # Entities remain unavailable until MQTT connects; REST is discovery only.
     try:
         await client.async_start_mqtt()
     except Exception:  # noqa: BLE001 - never fail setup over MQTT

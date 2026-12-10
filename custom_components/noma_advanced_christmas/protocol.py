@@ -61,6 +61,24 @@ def build_frame(opcode: int, payload: bytes = b"", key: Optional[int] = None) ->
     return bytes([FRAME_HEADER]) + bytes(body) + bytes([checksum, FRAME_TRAILER])
 
 
+def build_rgb_frames(type_code: str, rgb: tuple[int, int, int], *, key: Optional[int] = None) -> list[bytes]:
+    """App 4.2.2 MainActivity.u6 -> MyApp.w0/x0/y0, all bulbs one RGB.
+
+    The app chooses 24/48-slot palettes by product type; its 500-light
+    product uses ten pages of 50. A 12-light palette repeats twice.
+    No preset lookup, gamma conversion, or brightness scaling is applied.
+    """
+    if len(rgb) != 3 or any(type(v) is not int or not 0 <= v <= 255 for v in rgb):
+        raise ValueError("RGB must contain three integer values from 0 to 255")
+    kind = type_code.upper()
+    color = bytes(rgb)
+    if kind == "8B":
+        return [build_frame(0x93, bytes([page]) + color * 50, key=key) for page in range(10)]
+    if kind in {"5B", "50", "51", "58", "56", "8D"}:
+        return [build_frame(0xA8, color * 48, key=key)]
+    return [build_frame(0xA0, color * 24, key=key)]
+
+
 def verify_frame(frame: bytes) -> bool:
     """Check header, trailer, length byte and checksum of a raw frame."""
     if len(frame) < 6:
@@ -154,6 +172,8 @@ class NomaDevice:
     speed: Optional[int] = None
     rgb: Optional[tuple[int, int, int]] = None
     motion: Optional[bool] = None
+    last_rgb: Optional[tuple[int, int, int]] = None  # last HA color for returning from a show
+    last_color_theme: Optional[int] = None
     # Airblown extras (only filled when a 0xAC status frame arrives)
     ab_playing: Optional[bool] = None
     ab_song: Optional[int] = None
@@ -239,6 +259,8 @@ def merge_searchlist(
         if old is not None:
             # Keep live-only state the server snapshot cannot provide.
             device.power = old.power
+            device.last_rgb = old.last_rgb
+            device.last_color_theme = old.last_color_theme
             device.motion = old.motion
             device.ab_playing = old.ab_playing
             device.ab_song = old.ab_song

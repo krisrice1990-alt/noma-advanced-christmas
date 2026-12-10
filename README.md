@@ -15,10 +15,11 @@ controlled. It was built from a careful study of the official app
 
 ## What you get
 
-- One **light** entity per light/product: on/off, brightness, colour,
-  and the app's 44 programmes as HA effects (Christmas LightShow,
-  Rainbow Wave, Frozen Fire, Red, Warm White, Halloween, …) — the
-  programme list and the byte sent for each one are the app's own.
+- One **light** entity per product: on/off, brightness, exact RGB color,
+  and shows/multicolor themes as HA effects (Christmas LightShow,
+  Rainbow Wave, Frozen Fire, Halloween, …).
+- A **Color preset** selector for the app's named solid colors and whites.
+  These are no longer duplicated in the effect menu.
 - One **animation** select entity per product (Steady / Glimmer /
   Chasing, the app's separate animation-mode choice).
 - One **speed** number entity per product (animation speed).
@@ -43,7 +44,7 @@ controlled. It was built from a careful study of the official app
 
 ### Manual copy (used for the first test installs)
 
-1. Download `noma-advanced-christmas-v0.2.0.zip` and unzip it.
+1. Download `noma-advanced-christmas-v0.3.0.zip` and unzip it.
 2. Copy the `custom_components` folder into your Home Assistant
    **config** folder, merging with the `custom_components` folder that
    may already be there. You should end up with
@@ -66,7 +67,8 @@ controlled. It was built from a careful study of the official app
   exact RGB colour in HA picks the nearest solid-colour programme.
   The 44 named programmes under **Effects** are exact: each one sends
   the same programme byte the app sends for it.
-- **Per-bulb / DIY colours** from the app are not supported yet.
+- The RGB picker sets the whole product to one exact color using the app's
+  palette commands. Editing individual bulbs or saved DIY shows is not exposed.
 - **Timers** set inside the app keep working; HA timers/automations can
   be used as well.
 - **Airblown** products get the standard light controls; music
@@ -82,3 +84,50 @@ controlled. It was built from a careful study of the official app
 
 This integration is not affiliated with Gemmy Industries, Canadian
 Tire, or NOMA. Product names are trademarks of their owners.
+
+## Recovery and branding (0.2.1)
+
+- MQTT startup failures and disconnected sessions retry every 60 seconds.
+- Credential-fetch, socket and TLS failures leave the renewal/recovery task running.
+- Unloading waits for an in-progress connection attempt and then closes it.
+- Failed MQTT publishes raise an error without committing optimistic state;
+  successfully queued QoS 0 messages are not proof of physical execution.
+- Official NOMA Advanced Christmas app artwork is bundled locally.
+  Local integration brand images require Home Assistant 2026.3 or newer.
+
+Offline regression tests (requires aiohttp and paho-mqtt):
+
+```sh
+python3 tests/test_codec.py
+python3 tests/test_recovery.py
+```
+
+## Colors, effects and animation (0.3.0)
+
+- **RGB picker:** sends the selected red, green and blue values exactly,
+  without snapping to a named color. All bulbs receive the same RGB.
+- **Color preset:** the app's 21 native solid-color and white presets.
+- **Effect:** the 23 built-in shows/multicolor themes, plus **Solid color**
+  to leave a show and return to the last color chosen in HA during this session
+  (pure white if no previous color is known). Native white presets are restored
+  through the preset command rather than approximated with RGB.
+- **Animation:** Steady / Glimmer / Chasing. Like the app, this control is
+  unavailable during the five self-contained LightShow programs.
+- **Speed:** available for animated colors/themes and the built-in shows;
+  unavailable in Steady mode where changing it has no visible effect.
+
+RGB selection preserves the chosen color animation, except when leaving a
+self-contained LightShow, where it starts steady. Custom-color animation/speed
+use the app's separate commands rather than sending a preset program byte.
+When an automation supplies RGB and an effect together, RGB takes precedence.
+Existing effect service calls using a named color remain accepted for compatibility,
+but color names are no longer offered in the effect menu.
+
+Protocol verification is documented in [RGB-VERIFICATION.md](RGB-VERIFICATION.md).
+For all tests, use Python 3.14 with Home Assistant, aiohttp and paho-mqtt installed:
+
+```sh
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests
+```
+
+The APK and decompiled app are private audit artifacts, not part of this package.
