@@ -3,7 +3,6 @@
 <img src="custom_components/noma_advanced_christmas/brand/logo.png" alt="NOMA Cloud" width="520">
 
 [![Marketplace Custom](https://img.shields.io/badge/MARKETPLACE-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/integrations/marketplace/)
-[![Home Assistant Custom Integration](https://img.shields.io/badge/HOME%20ASSISTANT-CUSTOM%20INTEGRATION-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/)
 [![Latest release](https://img.shields.io/github/v/release/krisrice1990-alt/noma-cloud?include_prereleases&style=for-the-badge&logo=github&logoColor=white&label=RELEASE&labelColor=555555&color=22C55E)](https://github.com/krisrice1990-alt/noma-cloud/releases)
 [![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/noma-cloud/total?style=for-the-badge&logo=github&logoColor=white&label=DOWNLOADS&labelColor=555555&color=8A2BE2)](https://github.com/krisrice1990-alt/noma-cloud/releases)
 
