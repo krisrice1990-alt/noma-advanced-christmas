@@ -7,7 +7,12 @@
     "error": {
       "cannot_connect": "Could not reach the NOMA cloud service. Check the internet connection and try again.",
       "invalid_auth": "That email or password was not accepted by NOMA. Check it matches the app login and try again.",
-      "unknown": "Something unexpected went wrong. Please try again."
+      "unknown": "Something unexpected went wrong. Please try again.",
+      "invalid_auth_christmas": "The Advanced Christmas service did not accept those credentials. Check the login in that app, or choose separate logins.",
+      "invalid_auth_iq": "The NOMA iQ service did not accept those credentials. Check the login in that app, or choose separate logins.",
+      "cannot_connect_christmas": "Could not reach Advanced Christmas. Try again when the service is available.",
+      "cannot_connect_iq": "Could not reach NOMA iQ. Try again when the service is available.",
+      "wrong_account": "Use the same account email that is already configured. To change accounts, use Reconfigure instead."
     },
     "step": {
       "reauth_confirm": {
@@ -18,18 +23,42 @@
         "title": "NOMA Cloud"
       },
       "credentials": {
+        "title": "NOMA account login",
+        "description": "Enter the credentials for your selected service. If you chose both with shared credentials, this login must work in both apps.",
         "data": {
           "email": "Email",
-          "password": "Password",
-          "provider": "Account services"
-        },
-        "description": "Enter your NOMA email and password. NOMA Cloud checks both Advanced Christmas and NOMA iQ automatically and connects whichever services accept these credentials.",
-        "title": "NOMA Cloud"
+          "password": "Password"
+        }
       },
-      "reconfigure": {
-        "title": "Automatic account discovery",
-        "description": "Re-enter your password to check both NOMA services with this account. Existing entity identifiers are preserved.",
+      "user": {
+        "title": "NOMA Cloud",
+        "description": "Which NOMA services do you want to connect?",
+        "menu_options": {
+          "christmas": "Advanced Christmas only",
+          "iq": "NOMA iQ only",
+          "both": "Both services"
+        }
+      },
+      "both": {
+        "title": "Connect both services",
+        "description": "Do your Advanced Christmas and NOMA iQ accounts use the same email and password? Leave this on for one shared login, or turn it off to enter each account separately.",
         "data": {
+          "shared_credentials": "Both accounts use the same email and password"
+        }
+      },
+      "christmas_credentials": {
+        "title": "Advanced Christmas login",
+        "description": "Enter the email and password for your Advanced Christmas app account.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "iq_credentials": {
+        "title": "NOMA iQ login",
+        "description": "Enter the email and password for your NOMA iQ app account.",
+        "data": {
+          "email": "Email",
           "password": "Password"
         }
       }

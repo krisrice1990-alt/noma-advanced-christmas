@@ -17,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import NomaClient
 from .const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
 from .coordinator import NomaCoordinator
-from .providers import is_iq, CONF_PROVIDER, AUTO, CHRISTMAS
+from .providers import is_iq, CONF_PROVIDER, AUTO, CHRISTMAS, credentials
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,11 +102,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def setup_christmas(hass, entry):
     session = async_get_clientsession(hass)
-    client = NomaClient(
-        session,
-        entry.data[CONF_EMAIL],
-        entry.data[CONF_PASSWORD],
-    )
+    email, password = credentials(entry.data, CHRISTMAS)
+    client = NomaClient(session, email, password)
     coordinator = NomaCoordinator(hass, client, entry)
 
     # First refresh logs in and fetches the device list; it raises

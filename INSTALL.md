@@ -8,8 +8,8 @@ The combined integration is available as a beta release. Review the validation l
 2. For a published release, download `noma-cloud.zip` and extract its contents into `/config/custom_components/noma_advanced_christmas`. The ZIP has `manifest.json` at its root, as required by HACS. When testing a source branch instead, copy its entire `custom_components/noma_advanced_christmas` directory into your configuration's `custom_components` directory. Keep that directory name unchanged.
 3. Restart Home Assistant to load the newly installed Python code.
 4. Go to Settings → Devices & services → Add integration → **NOMA Cloud**.
-5. Enter your email and password once. Both services are checked automatically; the vendor accounts remain separate.
-6. If the apps have different credentials, enable Advanced options when adding an entry and select the specific service. Add the other service using its own credentials.
+5. Choose Advanced Christmas only, NOMA iQ only, or Both services.
+6. For both, choose whether to share credentials. If shared, enter one login that works in both apps; otherwise enter the separate Christmas and iQ logins. Both accounts are stored in one integration entry.
 
 ## Existing Advanced Christmas installation
 
@@ -25,6 +25,6 @@ If credentials are rejected, use the integration's reauthentication prompt for t
 
 After adding hardware, verify each actual control against the device. The iQ suite was validated without a live account; successful automated tests do not establish physical operation.
 
-## Automatic discovery for an existing account
+## Reconfiguring an existing account
 
-Existing entries retain their original service selection. Reconfigure an existing entry to try both services with the same credentials. Entity IDs stay unchanged. Keep existing separate entries if the two app accounts have different credentials.
+Existing entries retain their original service selection. Reconfigure offers the same service/shared/separate choices as new setup, while preserving the entry and entity identifiers. Another entry already using a selected service/account is blocked rather than silently merged. Reauthentication of a separate-login entry asks for each original app account's credentials and keeps the same entry.

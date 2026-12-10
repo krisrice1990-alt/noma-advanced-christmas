@@ -47,16 +47,34 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     _provider = AUTO
 
     async def async_step_user(self, user_input=None):
-        self._provider = AUTO
-        return await self.async_step_credentials(user_input)
+        return self.async_show_menu(
+            step_id="user", menu_options=["christmas", "iq", "both"]
+        )
 
     async def async_step_christmas(self, user_input=None):
         self._provider = CHRISTMAS
+        self._shared = True
         return await self.async_step_credentials(user_input)
 
     async def async_step_iq(self, user_input=None):
         self._provider = IQ
+        self._shared = True
         return await self.async_step_credentials(user_input)
+
+    async def async_step_both(self, user_input=None):
+        self._provider = AUTO
+        self._required_providers = [CHRISTMAS, IQ]
+        if user_input is not None:
+            self._shared = user_input["shared_credentials"]
+            if self._shared:
+                return await self.async_step_credentials()
+            return await self.async_step_christmas_credentials()
+        return self.async_show_form(
+            step_id="both",
+            data_schema=vol.Schema(
+                {vol.Required("shared_credentials", default=True): bool}
+            ),
+        )
 
     async def _validate_provider(self, email, password):
         if self._provider == AUTO:
@@ -74,6 +92,7 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return provider, "authenticated"
 
             outcomes = dict(await asyncio.gather(check(CHRISTMAS), check(IQ)))
+            self._validation_results = outcomes
             self._detected = [
                 p for p, status in outcomes.items() if status == "authenticated"
             ]
@@ -104,136 +123,198 @@ class NomaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except NomaError as err:
             raise NomaApiError("NOMA iQ service unavailable") from err
 
-    async def async_step_credentials(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        errors: dict[str, str] = {}
+    def _error_key(self, category):
+        if self._provider != AUTO:
+            return category
+        wanted = (
+            "not_authenticated"
+            if category == "invalid_auth"
+            else "temporarily_unavailable"
+        )
+        failed = [
+            p
+            for p, status in getattr(self, "_validation_results", {}).items()
+            if status == wanted
+        ]
+        if len(failed) == 1:
+            return category + ("_iq" if failed[0] == IQ else "_christmas")
+        return category
+
+    async def _finish(self, data):
+        from .providers import account_keys
+
+        target = getattr(self, "_target_entry", None)
+        wanted = account_keys(data)
+        for entry in self._async_current_entries():
+            if target is not None and entry.entry_id == target.entry_id:
+                continue
+            if wanted & account_keys(entry.data):
+                return self.async_abort(reason="already_configured")
+        if target is not None:
+            return self.async_update_reload_and_abort(target, data=data)
+        unique_id = ("noma_iq:" if data[CONF_PROVIDER] == IQ else "") + data[
+            CONF_EMAIL
+        ].lower()
+        await self.async_set_unique_id(unique_id)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=f"NOMA Cloud ({data[CONF_EMAIL]})", data=data
+        )
+
+    def _credentials_schema(self, provider=None):
+        target = getattr(self, "_target_entry", None)
+        default = None
+        if target is not None:
+            from .providers import credentials
+
+            try:
+                default = credentials(target.data, provider or self._provider)[0]
+            except KeyError:
+                pass
+        email_field = (
+            vol.Required(CONF_EMAIL, default=default)
+            if default
+            else vol.Required(CONF_EMAIL)
+        )
+        return vol.Schema({email_field: str, vol.Required(CONF_PASSWORD): str})
+
+    async def async_step_credentials(self, user_input=None):
+        errors = {}
         if user_input is not None:
-            self._provider = user_input.get(CONF_PROVIDER, self._provider)
-            email = user_input[CONF_EMAIL].strip()
-            password = user_input[CONF_PASSWORD]
+            email, password = user_input[CONF_EMAIL].strip(), user_input[CONF_PASSWORD]
             try:
                 await self._validate_provider(email, password)
             except NomaAuthError:
-                errors["base"] = "invalid_auth"
+                errors["base"] = self._error_key("invalid_auth")
             except NomaApiError:
-                errors["base"] = "cannot_connect"
-            except Exception:  # noqa: BLE001
-                _LOGGER.exception("Unexpected error during NOMA validation")
+                errors["base"] = self._error_key("cannot_connect")
+            except Exception:
+                _LOGGER.error("Unexpected NOMA account validation failure")
                 errors["base"] = "unknown"
             else:
-                unique_id = ("noma_iq:" if self._provider == IQ else "") + email.lower()
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
-                if self._provider == AUTO:
-                    existing = next(
-                        (
-                            e
-                            for e in self._async_current_entries()
-                            if e.unique_id == "noma_iq:" + email.lower()
-                        ),
-                        None,
-                    )
-                    if existing:
-                        return self.async_update_reload_and_abort(
-                            existing,
-                            unique_id=email.lower(),
-                            data_updates={
-                                CONF_PROVIDER: AUTO,
-                                CONF_EMAIL: email,
-                                CONF_PASSWORD: password,
-                                "detected_providers": getattr(self, "_detected", []),
-                            },
-                        )
-                return self.async_create_entry(
-                    title=f"NOMA Cloud ({email})",
-                    data={
+                return await self._finish(
+                    {
                         CONF_EMAIL: email,
                         CONF_PASSWORD: password,
                         CONF_PROVIDER: self._provider,
+                        "credential_mode": "shared",
                         "detected_providers": getattr(
                             self, "_detected", [self._provider]
                         ),
-                    },
+                    }
                 )
-        schema = STEP_USER_SCHEMA
-        if self.show_advanced_options:
-            schema = schema.extend(
-                {
-                    vol.Optional(CONF_PROVIDER, default=self._provider): vol.In(
-                        {
-                            AUTO: "Automatically check both apps",
-                            CHRISTMAS: "Advanced Christmas only",
-                            IQ: "NOMA iQ only",
-                        }
-                    )
-                }
-            )
         return self.async_show_form(
-            step_id="credentials", data_schema=schema, errors=errors
+            step_id="credentials", data_schema=self._credentials_schema(), errors=errors
         )
 
-    async def async_step_reconfigure(self, user_input=None):
-        entry = self._get_reconfigure_entry()
-        self._provider = AUTO
-        if any(
-            other.entry_id != entry.entry_id
-            and other.data.get(CONF_EMAIL, "").strip().lower()
-            == entry.data[CONF_EMAIL].strip().lower()
-            for other in self._async_current_entries()
-        ):
-            return self.async_abort(reason="already_configured")
+    async def _validate_one(self, provider, email, password):
+        candidate = NomaConfigFlow()
+        candidate.hass = self.hass
+        candidate._provider = provider
+        await candidate._validate_provider(email, password)
+
+    async def async_step_christmas_credentials(self, user_input=None):
         errors = {}
         if user_input is not None:
+            email, password = user_input[CONF_EMAIL].strip(), user_input[CONF_PASSWORD]
+            if getattr(self, "_reauth", False):
+                from .providers import credentials
+
+                if (
+                    email.lower()
+                    != credentials(self._target_entry.data, CHRISTMAS)[0]
+                    .strip()
+                    .lower()
+                ):
+                    return self.async_show_form(
+                        step_id="christmas_credentials",
+                        data_schema=self._credentials_schema(CHRISTMAS),
+                        errors={"base": "wrong_account"},
+                    )
             try:
-                await self._validate_provider(
-                    entry.data[CONF_EMAIL], user_input[CONF_PASSWORD]
-                )
+                await self._validate_one(CHRISTMAS, email, password)
             except NomaAuthError:
                 errors["base"] = "invalid_auth"
             except NomaApiError:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data_updates={
-                        CONF_PROVIDER: AUTO,
-                        "detected_providers": getattr(self, "_detected", []),
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                    },
-                )
+                self._christmas_login = {CONF_EMAIL: email, CONF_PASSWORD: password}
+                return await self.async_step_iq_credentials()
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            step_id="christmas_credentials",
+            data_schema=self._credentials_schema(CHRISTMAS),
             errors=errors,
         )
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> FlowResult:
-        """Start a reauthentication flow."""
-        return await self.async_step_reauth_confirm()
-
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        errors: dict[str, str] = {}
-        reauth_entry = self._get_reauth_entry()
-        self._provider = reauth_entry.data.get(CONF_PROVIDER, CHRISTMAS)
-        self._required_providers = reauth_entry.data.get("detected_providers", [])
+    async def async_step_iq_credentials(self, user_input=None):
+        if not hasattr(self, "_christmas_login"):
+            return await self.async_step_christmas_credentials()
+        errors = {}
         if user_input is not None:
-            email = reauth_entry.data[CONF_EMAIL]
-            password = user_input[CONF_PASSWORD]
+            email, password = user_input[CONF_EMAIL].strip(), user_input[CONF_PASSWORD]
+            if getattr(self, "_reauth", False):
+                from .providers import credentials
+
+                if (
+                    email.lower()
+                    != credentials(self._target_entry.data, IQ)[0].strip().lower()
+                ):
+                    return self.async_show_form(
+                        step_id="iq_credentials",
+                        data_schema=self._credentials_schema(IQ),
+                        errors={"base": "wrong_account"},
+                    )
             try:
-                await self._validate_provider(email, password)
+                await self._validate_one(IQ, email, password)
             except NomaAuthError:
                 errors["base"] = "invalid_auth"
             except NomaApiError:
                 errors["base"] = "cannot_connect"
-            except Exception:  # noqa: BLE001
-                _LOGGER.exception("Unexpected error during NOMA reauth")
-                errors["base"] = "unknown"
+            else:
+                return await self._finish(
+                    {
+                        **self._christmas_login,
+                        CONF_PROVIDER: AUTO,
+                        "credential_mode": "separate",
+                        "iq_email": email,
+                        "iq_password": password,
+                        "detected_providers": [CHRISTMAS, IQ],
+                    }
+                )
+        return self.async_show_form(
+            step_id="iq_credentials",
+            data_schema=self._credentials_schema(IQ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        self._target_entry = self._get_reconfigure_entry()
+        return await self.async_step_user()
+
+    async def async_step_reauth(self, entry_data):
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        self._target_entry = self._get_reauth_entry()
+        self._reauth = True
+        self._provider = self._target_entry.data.get(CONF_PROVIDER, CHRISTMAS)
+        self._required_providers = self._target_entry.data.get("detected_providers", [])
+        if self._target_entry.data.get("credential_mode") == "separate":
+            return await self.async_step_christmas_credentials(user_input)
+        errors = {}
+        if user_input is not None:
+            password = user_input[CONF_PASSWORD]
+            try:
+                await self._validate_provider(
+                    self._target_entry.data[CONF_EMAIL], password
+                )
+            except NomaAuthError:
+                errors["base"] = self._error_key("invalid_auth")
+            except NomaApiError:
+                errors["base"] = self._error_key("cannot_connect")
             else:
                 return self.async_update_reload_and_abort(
-                    reauth_entry, data_updates={CONF_PASSWORD: password}
+                    self._target_entry, data_updates={CONF_PASSWORD: password}
                 )
         return self.async_show_form(
             step_id="reauth_confirm",

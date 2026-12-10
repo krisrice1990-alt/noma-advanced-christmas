@@ -59,3 +59,27 @@ async def first_refresh(coordinator, entry):
     except UpdateFailed as err:
         raise ConfigEntryNotReady("NOMA service is temporarily unavailable") from err
     coordinator.async_set_updated_data(data)
+
+
+def credentials(data, provider):
+    if provider == IQ and data.get("credential_mode") == "separate":
+        return data["iq_email"], data["iq_password"]
+    return data["email"], data["password"]
+
+
+def account_keys(data):
+    selected = data.get(CONF_PROVIDER, CHRISTMAS)
+    providers = (CHRISTMAS, IQ) if selected == AUTO else (selected,)
+    return {
+        (
+            provider,
+            data[
+                "iq_email"
+                if provider == IQ and data.get("credential_mode") == "separate"
+                else "email"
+            ]
+            .strip()
+            .lower(),
+        )
+        for provider in providers
+    }

@@ -233,11 +233,15 @@ async def test_reconfigure_preserves_existing_entry(monkeypatch):
     f._async_current_entries = Mock(return_value=[entry])
     f._validate_provider = AsyncMock()
     f.async_update_reload_and_abort = Mock()
-    await f.async_step_reconfigure({"password": "unused"})
+    await f.async_step_reconfigure()
+    f.async_show_form = Mock(return_value={})
+    await f.async_step_both({"shared_credentials": True})
+    await f.async_step_credentials(
+        {"email": "test@example.invalid", "password": "unused"}
+    )
     assert f.async_update_reload_and_abort.call_args.args[0] is entry
     assert (
-        f.async_update_reload_and_abort.call_args.kwargs["data_updates"]["provider"]
-        == "auto"
+        f.async_update_reload_and_abort.call_args.kwargs["data"]["provider"] == "auto"
     )
 
 
@@ -250,7 +254,12 @@ async def test_reconfigure_blocks_duplicate_account_entries():
     f._get_reconfigure_entry = Mock(return_value=entry)
     f._async_current_entries = Mock(return_value=[entry, other])
     f.async_abort = Mock(return_value={"reason": "already_configured"})
-    assert (await f.async_step_reconfigure())["reason"] == "already_configured"
+    await f.async_step_reconfigure()
+    assert (
+        await f._finish(
+            {"email": "test@example.invalid", "password": "unused", "provider": "auto"}
+        )
+    )["reason"] == "already_configured"
 
 
 @pytest.mark.asyncio

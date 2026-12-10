@@ -18,7 +18,14 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN
 from .coordinator import NomaCoordinator
 
-REDACT_CONFIG_KEYS = {CONF_EMAIL, CONF_PASSWORD, "access_token", "refresh_token"}
+REDACT_CONFIG_KEYS = {
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    "iq_email",
+    "iq_password",
+    "access_token",
+    "refresh_token",
+}
 
 
 def _mask_mac(mac_key: str) -> str:

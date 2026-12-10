@@ -16,7 +16,10 @@ def make_transport(hass, email, password):
 
 
 async def setup_coordinator(hass, entry):
-    transport = make_transport(hass, entry.data["email"], entry.data["password"])
+    from ..providers import credentials, IQ
+
+    email, password = credentials(entry.data, IQ)
+    transport = make_transport(hass, email, password)
     try:
         await transport.authenticate()
     except NomaAuthError as err:
