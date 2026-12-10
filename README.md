@@ -41,6 +41,12 @@ updates. NOMA iQ uses the Ayla cloud service and refreshes device state every
 - A single-service selection never signs into the unselected service.
 - Temporary service outages retry in the background without unloading the other service.
 - Automatic MQTT recovery and serialized iQ session renewal.
+- An **Online** diagnostic binary sensor on each Advanced Christmas hub.
+  It checks the vendor cloud's lightweight online list every 30 seconds, and
+  becomes unavailable if the integration loses its reliable cloud connection.
+  A broker connection alone does not make the hub online. Full device discovery
+  stays on its existing five-minute interval; the hub check sends no light-control
+  commands. Cloud-side reporting delays can still add latency.
 - Existing Advanced Christmas account and entity identifiers preserved.
 - No device-control writes during discovery, startup or reload.
 

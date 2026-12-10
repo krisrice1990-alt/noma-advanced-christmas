@@ -214,13 +214,26 @@ class NomaRestClient:
     async def async_get_linelist(self) -> list[str]:
         """Fetch the list of currently-online device MACs."""
         data = await self._async_get(API_LINELIST_URL)
+        if not isinstance(data, dict) or not isinstance(data.get("devices"), list):
+            raise NomaApiError("Invalid NOMA online-status response")
         macs: list[str] = []
-        if isinstance(data, dict):
-            for entry in data.get("devices", []) or []:
-                if isinstance(entry, dict) and entry.get("mac"):
-                    macs.append(str(entry["mac"]))
-                elif isinstance(entry, str):
-                    macs.append(entry)
+        for entry in data["devices"]:
+            if (
+                isinstance(entry, dict)
+                and isinstance(entry.get("mac"), str)
+                and entry["mac"]
+            ):
+                macs.append(entry["mac"])
+            elif isinstance(entry, str) and entry:
+                macs.append(entry)
+            else:
+                raise NomaApiError("Invalid NOMA online-status device")
+        for mac in macs:
+            normalized = normalize_mac(mac)
+            if len(normalized) != 12 or any(
+                c not in "0123456789ABCDEF" for c in normalized
+            ):
+                raise NomaApiError("Invalid NOMA online-status address")
         return macs
 
     async def async_validate(self) -> list[NomaDevice]:
