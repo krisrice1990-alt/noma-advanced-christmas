@@ -29,7 +29,7 @@ Requirements: Home Assistant **2026.12 or newer** (the version used for validati
 4. Choose **NOMA Advanced Christmas** or **NOMA iQ**, then enter the credentials for that app.
 5. Repeat for the other product line if needed. The same email can be used for both account families.
 
-The combined version is proposed in PR #1; it is not available on the default branch until merged. For manual review/testing, use that PR's branch and copy `custom_components/noma_advanced_christmas` into your Home Assistant configuration's `custom_components` directory. See [installation and migration](INSTALL.md).
+The combined version is proposed in the NOMA Cloud pull request; it is not available on the default branch until merged. For manual review/testing, use that PR's branch and copy `custom_components/noma_advanced_christmas` into your Home Assistant configuration's `custom_components` directory. See [installation and migration](INSTALL.md).
 
 ## Controls
 
