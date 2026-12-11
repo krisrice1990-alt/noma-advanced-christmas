@@ -109,7 +109,7 @@
       },
       "local": {
         "title": "Local control",
-        "description": "Local control is tried first automatically for both services, with cloud fallback. Leave the address blank and the iQ port at 0 for automatic detection. These settings provide manual network overrides. Cloud sign-in is still required during startup.",
+        "description": "Local control is tried first automatically for both services, with cloud fallback. Leave the address blank and the iQ port at 0 for automatic detection. These settings provide manual network overrides. Known devices reconnect from private cached discovery data and LAN keys. Initial discovery and replacement keys require cloud access.",
         "data": {
           "christmas_local": "Advanced Christmas local control",
           "iq_local": "NOMA iQ local control",

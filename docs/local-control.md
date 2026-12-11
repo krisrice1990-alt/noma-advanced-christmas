@@ -61,15 +61,36 @@ physical state change.
 
 ## Cloud dependency and outages
 
-Cloud sign-in and discovery are still required during integration startup or
-reload. This version supplies cloud-assisted local control. It does not provide
-cloud-free onboarding or a cold start during a vendor outage.
+After an initial successful cloud discovery, Home Assistant privately caches
+account-bound device identities and capability metadata. iQ also retains its
+existing per-device LAN keys. Subsequent startup and reload use this cache before
+cloud authentication, reconnect LAN sessions, and mark restored devices unavailable
+until live LAN connectivity returns.
+
+A live restart test on Jean's installation confirmed cached startup for both families,
+with cloud_authenticated false, one Christmas LAN connection, and two iQ LAN
+connections. These checks used read-only connection and state observations.
+
+When all known devices/endpoints have live LAN sessions, normal polling uses LAN.
+Cloud discovery metadata is refreshed every six hours. A cloud outage does not
+prevent cached local startup or established local operation. Missing local sessions
+can still use cloud fallback, which signs in when needed.
+
+Initial discovery, devices added to the account, changed account identity, missing
+cache data, changed LAN addresses, and replacement/revoked iQ LAN keys can require cloud access. Discovery
+of newly added devices may wait for the next metadata refresh. Cache data belongs
+to the selected account and is rejected after an account identity change.
+
+During cached Christmas startup the existing cloud-reported Hub Online sensor
+remains unavailable until a cloud session is established. It does not initiate
+cloud sign-in solely to populate that diagnostic sensor.
 
 After discovery, established local connections can continue through a temporary
 cloud request failure. State and availability follow live local connections.
 Devices without a working local connection become unavailable when cloud polling
-fails. Authentication rejection still follows Home Assistant's reauthentication
-flow. Cloud polling continues to reconcile discovery and capability information.
+fails. Authentication rejection requests Home Assistant reauthentication while established
+local connections continue. Rejected credentials use a 15-minute metadata retry
+interval. Cloud metadata refresh reconciles discovery and capability information.
 
 Disabling local control through Configure and saving closes its sessions on
 reload. Unload also closes listeners and cancels background tasks.

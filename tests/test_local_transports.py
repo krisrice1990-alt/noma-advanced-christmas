@@ -292,6 +292,8 @@ async def test_iq_cloud_outage_keeps_only_live_lan_devices_available():
     transport = SimpleNamespace(devices=AsyncMock(side_effect=NomaError("offline")))
     coordinator = object.__new__(NomaIQDataUpdateCoordinator)
     coordinator.ensure_local = AsyncMock()
+    coordinator.cache = None
+    coordinator.cloud_authenticated = True
     coordinator.transport = transport
     coordinator.data = {connected.serial: connected, disconnected.serial: disconnected}
     connected.source = "ayla_lan"

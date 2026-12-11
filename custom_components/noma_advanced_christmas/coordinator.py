@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import asyncio
+import time
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
@@ -39,6 +40,9 @@ class NomaCoordinator(DataUpdateCoordinator[dict[str, NomaDevice]]):
         )
         self.entry = entry
         self.local_task = None
+        self.cache = None
+        self.cloud_retry_after = 0
+        self.startup_source = "cloud"
         self.client = client
         self.client.set_state_callback(self._handle_push_update)
 
@@ -47,28 +51,83 @@ class NomaCoordinator(DataUpdateCoordinator[dict[str, NomaDevice]]):
         connection change alters device state."""
         self.async_set_updated_data(dict(self.client.devices))
 
+    async def ensure_local(self):
+        if not self.entry.options.get("christmas_local", True) or self.client.local:
+            return
+        from .local import ChristmasLocal
+        from .local_network import async_callback_host
+
+        try:
+            host = await async_callback_host(self.hass, self.entry.options)
+            self.client.local = await ChristmasLocal.acquire(
+                self.hass, host, self.client
+            )
+            self.local_task = asyncio.create_task(self.poll_local())
+        except OSError, ValueError, HomeAssistantError:
+            _LOGGER.warning(
+                "NOMA Christmas local listener unavailable; using cloud fallback and retrying"
+            )
+
+    async def async_restore_local(self):
+        from .local_cache import LocalDeviceCache
+        from .providers import CHRISTMAS
+
+        if not self.entry.options.get("christmas_local", True):
+            return False
+        self.cache = LocalDeviceCache(self.hass, self.entry, CHRISTMAS)
+        payload = await self.cache.load()
+        if not payload:
+            return False
+        try:
+            devices = {}
+            for raw in payload["devices"]:
+                device = NomaDevice(**{**raw, "online": False})
+                for name in ("rgb", "last_rgb"):
+                    if isinstance(getattr(device, name), list):
+                        setattr(device, name, tuple(getattr(device, name)))
+                devices[device.key] = device
+        except TypeError, ValueError, AttributeError:
+            return False
+        if not devices:
+            return False
+        self.client.devices = devices
+        await self.ensure_local()
+        if not self.client.local:
+            return False
+        self.startup_source = "local_cache"
+        self.client.rest.defer_cloud_presence = True
+        self.async_set_updated_data(dict(devices))
+        return True
+
     async def _async_update_data(self) -> dict[str, NomaDevice]:
+        if (
+            self.cache
+            and (self.cache.fresh() or time.monotonic() < self.cloud_retry_after)
+            and self.client.local
+            and self.client.devices
+            and all(
+                self.client.local.connected(mac) for mac in self.client._endpoint_macs()
+            )
+        ):
+            self.client.request_all_status()
+            return dict(self.client.devices)
         try:
             devices = await self.client.async_refresh_devices()
-            if (
-                self.entry.options.get("christmas_local", True)
-                and self.client.local is None
-            ):
-                from .local import ChristmasLocal
-                from .local_network import async_callback_host
+            await self.ensure_local()
+            if self.cache:
+                from dataclasses import asdict
 
-                try:
-                    host = await async_callback_host(self.hass, self.entry.options)
-                    self.client.local = await ChristmasLocal.acquire(
-                        self.hass, host, self.client
-                    )
-                    self.local_task = asyncio.create_task(self.poll_local())
-                except OSError, ValueError, HomeAssistantError:
-                    _LOGGER.warning(
-                        "NOMA Christmas local listener unavailable; using cloud fallback and retrying"
-                    )
+                await self.cache.save([asdict(d) for d in devices.values()])
+            self.client.rest.defer_cloud_presence = False
+            if self.startup_source == "local_cache" and self.client._mqtt is None:
+                await self.client.async_start_mqtt()
         except NomaAuthError as err:
-            # Password no longer works: let HA start a reauth flow.
+            if self.client.local and any(
+                self.client.local.connected(mac) for mac in self.client._endpoint_macs()
+            ):
+                self.cloud_retry_after = time.monotonic() + 900
+                self.entry.async_start_reauth(self.hass)
+                return dict(self.client.devices)
             raise ConfigEntryAuthFailed(str(err)) from err
         except (OSError, ValueError) as err:
             raise UpdateFailed(
@@ -136,6 +195,10 @@ class NomaHubPresenceCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         from .protocol import normalize_mac
 
+        if getattr(self.rest, "defer_cloud_presence", False):
+            raise UpdateFailed(
+                "Cloud hub presence is unavailable during local-only startup"
+            )
         try:
             macs = await self.rest.async_get_linelist()
         except NomaAuthError as err:

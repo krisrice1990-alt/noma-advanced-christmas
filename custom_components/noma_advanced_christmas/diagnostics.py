@@ -34,6 +34,30 @@ def _mask_mac(mac_key: str) -> str:
     return f"{mac_key[:4]}****{mac_key[-2:]}"
 
 
+def _local_startup_status(coordinator):
+    if coordinator is None:
+        return {}
+    client = getattr(coordinator, "client", None)
+    local = (
+        getattr(client, "local", None)
+        if client
+        else getattr(coordinator, "local", None)
+    )
+    return {
+        "startup_source": getattr(coordinator, "startup_source", "cloud"),
+        "cloud_authenticated": bool(
+            getattr(getattr(client, "rest", None), "access_token", None)
+        )
+        if client
+        else getattr(coordinator, "cloud_authenticated", False),
+        "local_connections": len(local.connections)
+        if client and local
+        else sum(local.connected(serial) for serial in (coordinator.data or {}))
+        if local
+        else 0,
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
@@ -47,6 +71,7 @@ async def async_get_config_entry_diagnostics(
             "services": {
                 provider: {
                     "status": status,
+                    **_local_startup_status(coordinator.coordinators.get(provider)),
                     "device_count": len(coordinator.coordinators[provider].data or {})
                     if provider in coordinator.coordinators
                     else 0,
@@ -57,6 +82,7 @@ async def async_get_config_entry_diagnostics(
     if is_iq(entry):
         return {
             "provider": "noma_iq",
+            **_local_startup_status(coordinator),
             "device_count": len(coordinator.data or {}),
             "devices": [
                 {
@@ -92,6 +118,7 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "config_entry": async_redact_data(dict(entry.data), REDACT_CONFIG_KEYS),
+        **_local_startup_status(coordinator),
         "mqtt_connected": client.mqtt_connected,
         "device_count": len(devices),
         "devices": devices,

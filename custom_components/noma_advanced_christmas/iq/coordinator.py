@@ -3,6 +3,7 @@
 from __future__ import annotations
 from datetime import timedelta
 import logging
+import time
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     HomeAssistantError,
@@ -29,6 +30,45 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
         self.local = None
         self.cloud_online = {}
         self.cloud_available = False
+        self.cloud_authenticated = True
+        self.cache = None
+        self.cloud_retry_after = 0
+        self.startup_source = "cloud"
+
+    async def async_restore_local(self):
+        from ..local_cache import LocalDeviceCache
+        from ..providers import IQ
+        from .model import DeviceState
+
+        if not self.entry.options.get("iq_local", True):
+            return False
+        self.cache = LocalDeviceCache(self.hass, self.entry, IQ)
+        payload = await self.cache.load()
+        if not payload:
+            return False
+        try:
+            devices = {
+                raw["serial"]: DeviceState(**{**raw, "online": False})
+                for raw in payload["devices"]
+            }
+            metadata = payload["metadata"]
+        except KeyError, TypeError, ValueError:
+            return False
+        if not devices or not isinstance(metadata, dict):
+            return False
+        await self.ensure_local()
+        if not self.local:
+            return False
+        if not any(serial in self.local.keys for serial in devices):
+            await self.local.stop()
+            self.local = self.transport.local = None
+            return False
+        await self.local.sync(devices, metadata, allow_key_fetch=False)
+        self.transport.metadata = metadata
+        self.cloud_authenticated = False
+        self.startup_source = "local_cache"
+        self.async_set_updated_data(devices)
+        return True
 
     async def ensure_local(self):
         if self.local or not self.entry.options.get("iq_local", True):
@@ -48,8 +88,33 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         await self.ensure_local()
+        if (
+            self.cache
+            and (self.cache.fresh() or time.monotonic() < self.cloud_retry_after)
+            and self.local
+            and self.data
+            and all(self.local.connected(serial) for serial in self.data)
+        ):
+            for serial, device in self.data.items():
+                self.local.devices[serial].request_properties(
+                    name
+                    for name in device.properties
+                    if self.local.supports(device, name)
+                )
+            return self.local.fallback()
         try:
+            if not self.cloud_authenticated:
+                await self.transport.authenticate()
+                self.cloud_authenticated = True
             devices = await self.transport.devices()
+            if self.cache:
+                from dataclasses import asdict
+
+                metadata = {
+                    serial: {key: raw.get(key) for key in ("lan_ip", "lan_enabled")}
+                    for serial, raw in self.transport.metadata.items()
+                }
+                await self.cache.save([asdict(d) for d in devices.values()], metadata)
             self.cloud_available = True
             self.cloud_online = {serial: d.online for serial, d in devices.items()}
             if self.local:
@@ -60,6 +125,11 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
                         device.source = "ayla_lan"
             return devices
         except NomaAuthError as err:
+            if self.local and self.local.fallback():
+                self.cloud_available = False
+                self.cloud_retry_after = time.monotonic() + 900
+                self.entry.async_start_reauth(self.hass)
+                return self.local.fallback()
             raise ConfigEntryAuthFailed(str(err)) from err
         except NomaError as err:
             self.cloud_available = False

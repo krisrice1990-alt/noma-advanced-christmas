@@ -58,7 +58,7 @@ automations are not implemented.
 - Home Assistant 2026.12 or newer; validated against 2026.12.1.
 - A NOMA Advanced Christmas or NOMA iQ app account.
 - Devices already added to the corresponding official app.
-- Internet access from Home Assistant.
+- Internet access for initial setup, cloud discovery refreshes, cloud fallback, and replacement iQ LAN keys. Known devices can start locally using private cached discovery data.
 
 ## Installation
 
@@ -100,7 +100,7 @@ then add **NOMA Cloud** from **Settings > Devices & services > Add integration**
 
 ## Setup
 
-Both families automatically try LAN control first and use cloud fallback when needed. Network overrides are available through **Configure → Local control**. See [Local control](docs/local-control.md) for setup, cloud startup requirements, and experimental status.
+Both families automatically try LAN control first and use cloud fallback when needed. Network overrides are available through **Configure → Local control**. See [Local control](docs/local-control.md) for setup, private cached startup, and experimental status.
 
 1. Select **Advanced Christmas only**, **NOMA iQ only**, or **Both services**.
 2. For one service, enter that app account's email and password.

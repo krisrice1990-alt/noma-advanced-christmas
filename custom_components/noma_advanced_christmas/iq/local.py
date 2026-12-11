@@ -91,7 +91,7 @@ class IQLocal:
         )
         return web.json_response(body, status=status)
 
-    async def sync(self, snapshots, metadata):
+    async def sync(self, snapshots, metadata, *, allow_key_fetch=True):
         # Cloud discovery refreshes capabilities. Fresh LAN values remain primary.
         for serial, snapshot in snapshots.items():
             previous = self.snapshots.get(serial)
@@ -136,6 +136,8 @@ class IQLocal:
             if existing:
                 await self.remove(serial)
             if serial not in self.keys:
+                if not allow_key_fetch:
+                    continue
                 try:
                     result = await self.transport.request(
                         "GET", f"dsns/{quote(serial, safe='')}/lan.json"

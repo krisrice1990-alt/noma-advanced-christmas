@@ -123,6 +123,8 @@ async def setup_christmas(hass, entry):
     from .providers import first_refresh
 
     try:
+        if await coordinator.async_restore_local():
+            return coordinator
         await first_refresh(coordinator, entry)
     except BaseException:
         await coordinator.async_shutdown()
