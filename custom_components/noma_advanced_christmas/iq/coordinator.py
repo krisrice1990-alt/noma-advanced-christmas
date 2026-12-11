@@ -88,6 +88,15 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         await self.ensure_local()
+        if self.local and time.monotonic() < self.cloud_retry_after:
+            from dataclasses import replace
+
+            devices = {
+                serial: replace(device, online=False)
+                for serial, device in (self.data or {}).items()
+            }
+            devices.update(self.local.fallback())
+            return devices
         if (
             self.cache
             and (self.cache.fresh() or time.monotonic() < self.cloud_retry_after)

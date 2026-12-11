@@ -55,24 +55,26 @@ class ChristmasLocal:
 
     @classmethod
     async def acquire(cls, hass, host, client):
-        local = hass.data.get(_DATA_KEY)
-        if local is not None and local.host != host:
-            raise ValueError(
-                "Christmas accounts must use the same LAN callback address"
-            )
-        if local is None:
-            local = cls(host)
-            try:
-                local.server = await asyncio.start_server(
-                    local.accept, host, 8080, limit=4096
+        lock = hass.data.setdefault(_DATA_KEY + "_lock", asyncio.Lock())
+        async with lock:
+            local = hass.data.get(_DATA_KEY)
+            if local is not None and local.host != host:
+                raise ValueError(
+                    "Christmas accounts must use the same LAN callback address"
                 )
-                local.discovery = asyncio.create_task(local.advertise())
-            except BaseException:
-                await local.close()
-                raise
-            hass.data[_DATA_KEY] = local
-        local.clients.add(client)
-        return local
+            if local is None:
+                local = cls(host)
+                try:
+                    local.server = await asyncio.start_server(
+                        local.accept, host, 8080, limit=4096
+                    )
+                    local.discovery = asyncio.create_task(local.advertise())
+                except BaseException:
+                    await local.close()
+                    raise
+                hass.data[_DATA_KEY] = local
+            local.clients.add(client)
+            return local
 
     def owners(self, endpoint):
         return [
@@ -212,15 +214,17 @@ class ChristmasLocal:
             self.tasks.discard(task)
 
     async def release(self, hass, client):
-        self.clients.discard(client)
-        for endpoint, writer in list(self.connections.items()):
-            if not self.owners(endpoint):
-                self.connections.pop(endpoint, None)
-                self.online.pop(endpoint, None)
-                writer.close()
-        if not self.clients:
-            hass.data.pop(_DATA_KEY, None)
-            await self.close()
+        lock = hass.data.setdefault(_DATA_KEY + "_lock", asyncio.Lock())
+        async with lock:
+            self.clients.discard(client)
+            for endpoint, writer in list(self.connections.items()):
+                if not self.owners(endpoint):
+                    self.connections.pop(endpoint, None)
+                    self.online.pop(endpoint, None)
+                    writer.close()
+            if not self.clients:
+                hass.data.pop(_DATA_KEY, None)
+                await self.close()
 
     async def close(self):
         if self.server:

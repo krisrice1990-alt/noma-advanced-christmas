@@ -293,6 +293,7 @@ async def test_iq_cloud_outage_keeps_only_live_lan_devices_available():
     coordinator = object.__new__(NomaIQDataUpdateCoordinator)
     coordinator.ensure_local = AsyncMock()
     coordinator.cache = None
+    coordinator.cloud_retry_after = 0
     coordinator.cloud_authenticated = True
     coordinator.transport = transport
     coordinator.data = {connected.serial: connected, disconnected.serial: disconnected}
@@ -364,7 +365,7 @@ async def test_christmas_accounts_share_listener_and_last_unload_closes_it(monke
     fake_server.close.assert_not_called()
     await local.release(hass, second)
     fake_server.close.assert_called_once()
-    assert not hass.data and local.discovery.done()
+    assert set(hass.data) == {"noma_christmas_lan_lock"} and local.discovery.done()
 
 
 @pytest.mark.asyncio
@@ -464,3 +465,84 @@ async def test_iq_cloud_snapshot_preserves_lan_values_and_refreshes_capabilities
     await local.sync({fresh.serial: fresh}, {})
     assert fresh.value("power") == 1
     assert not fresh.writable("power")
+
+
+@pytest.mark.asyncio
+async def test_iq_auth_cooldown_preserves_inventory_with_one_local_device():
+    import time
+
+    connected = bulb()
+    missing = bulb()
+    missing.serial = "TEST2"
+    c = object.__new__(NomaIQDataUpdateCoordinator)
+    c.ensure_local = AsyncMock()
+    c.cloud_retry_after = time.monotonic() + 900
+    c.data = {connected.serial: connected, missing.serial: missing}
+    c.local = SimpleNamespace(fallback=lambda: {connected.serial: connected})
+    c.transport = SimpleNamespace(authenticate=AsyncMock(), devices=AsyncMock())
+    result = await c._async_update_data()
+    assert result[connected.serial].online
+    assert not result[missing.serial].online
+    c.transport.authenticate.assert_not_called()
+    c.transport.devices.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_iq_disappearing_session_has_safe_error_without_cloud_retry(monkeypatch):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+
+    async def disconnect(*args):
+        local.devices.pop(snapshot.serial)
+        raise WriteUnacknowledgedError("test")
+
+    device = SimpleNamespace(
+        async_set_property=AsyncMock(side_effect=disconnect), request_properties=Mock()
+    )
+    local.devices[snapshot.serial] = device
+    with pytest.raises(NomaError, match="could not be confirmed"):
+        await local.write(snapshot, [("power", 1)])
+    with pytest.raises(NomaError, match="disconnected before"):
+        await local.write(snapshot, [("power", 1)])
+
+
+@pytest.mark.asyncio
+async def test_iq_invalid_replacement_lan_address_removes_previous_session(monkeypatch):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    local.devices[snapshot.serial] = SimpleNamespace()
+    local.connected = lambda serial: False
+    local.remove = AsyncMock()
+    await local.sync(
+        {snapshot.serial: snapshot},
+        {snapshot.serial: {"lan_enabled": True, "lan_ip": "8.8.8.8"}},
+    )
+    local.remove.assert_awaited_once_with(snapshot.serial)
+
+
+@pytest.mark.asyncio
+async def test_christmas_concurrent_accounts_bind_shared_listener_once(monkeypatch):
+    import custom_components.noma_advanced_christmas.local as module
+
+    server = SimpleNamespace(close=Mock(), wait_closed=AsyncMock())
+
+    async def bind(*args, **kwargs):
+        await asyncio.sleep(0)
+        return server
+
+    start = AsyncMock(side_effect=bind)
+    monkeypatch.setattr(module.asyncio, "start_server", start)
+
+    async def advertise(self):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(ChristmasLocal, "advertise", advertise)
+    hass = SimpleNamespace(data={})
+    clients = [NomaClient(None, "", "") for _ in range(2)]
+    first, second = await asyncio.gather(
+        *[ChristmasLocal.acquire(hass, "192.168.90.2", client) for client in clients]
+    )
+    assert first is second
+    start.assert_awaited_once()
+    await asyncio.gather(*[first.release(hass, client) for client in clients])
+    server.close.assert_called_once()

@@ -100,6 +100,8 @@ class NomaCoordinator(DataUpdateCoordinator[dict[str, NomaDevice]]):
         return True
 
     async def _async_update_data(self) -> dict[str, NomaDevice]:
+        if self.client.local and time.monotonic() < self.cloud_retry_after:
+            return dict(self.client.devices)
         if (
             self.cache
             and (self.cache.fresh() or time.monotonic() < self.cloud_retry_after)

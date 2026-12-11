@@ -120,6 +120,8 @@ class IQLocal:
                     await self.remove(serial)
                 continue
             if not address.is_private or address.is_loopback or address.version != 4:
+                if serial in self.devices:
+                    await self.remove(serial)
                 continue
             if raw.get("lan_enabled") is not True:
                 if serial in self.devices:
@@ -238,7 +240,9 @@ class IQLocal:
                 await self.updated.wait()
 
     async def write(self, snapshot, values):
-        device = self.devices[snapshot.serial]
+        device = self.devices.get(snapshot.serial)
+        if device is None:
+            raise NomaError("NOMA iQ local session disconnected before the command")
         for name, value in values:
             revision = self.revisions.get((snapshot.serial, name), 0)
             prop = snapshot.properties[name]
@@ -253,7 +257,7 @@ class IQLocal:
                         await self.confirm_readback(
                             snapshot.serial, name, value, revision
                         )
-            except (AylaLanError, TimeoutError) as err:
+            except (AylaLanError, TimeoutError, KeyError) as err:
                 # An uncertain write is never repeated through the cloud.
                 device.request_properties([name])
                 raise NomaError(

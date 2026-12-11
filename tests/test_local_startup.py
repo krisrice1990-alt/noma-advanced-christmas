@@ -76,6 +76,7 @@ async def test_iq_restores_capabilities_and_known_keys_without_cloud(monkeypatch
     )
     c.local = local
     c.ensure_local = AsyncMock()
+    c.cloud_retry_after = 0
     c.async_set_updated_data = Mock()
     assert await c.async_restore_local()
     c.transport.authenticate.assert_not_called()
@@ -126,6 +127,7 @@ async def test_christmas_restores_device_identity_and_defers_cloud_presence(
     c.client.local = SimpleNamespace()
     c.client.async_refresh_devices = AsyncMock()
     c.ensure_local = AsyncMock()
+    c.cloud_retry_after = 0
     c.async_set_updated_data = Mock()
     assert await c.async_restore_local()
     c.client.async_refresh_devices.assert_not_called()
@@ -145,6 +147,7 @@ async def test_healthy_cached_iq_poll_uses_lan_and_skips_sign_in():
     d = DeviceState("TEST1", "a19-edison", "Test")
     c = object.__new__(NomaIQDataUpdateCoordinator)
     c.ensure_local = AsyncMock()
+    c.cloud_retry_after = 0
     c.cache = SimpleNamespace(fresh=lambda: True)
     c.data = {d.serial: d}
     c.local = SimpleNamespace(
