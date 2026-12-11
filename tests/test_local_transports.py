@@ -1,0 +1,363 @@
+"""Offline transport tests. All sockets are loopback-only fake devices."""
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from aioayla_lan import Datapoint, WriteUnacknowledgedError
+from custom_components.noma_advanced_christmas.api import NomaClient
+from custom_components.noma_advanced_christmas.local import (
+    ChristmasLocal,
+    message_length,
+)
+from custom_components.noma_advanced_christmas.protocol import (
+    NomaDevice,
+    build_frame,
+    wrap_sendb,
+)
+from custom_components.noma_advanced_christmas.iq.api import AylaTransport, NomaError
+from custom_components.noma_advanced_christmas.iq.model import DeviceState
+from custom_components.noma_advanced_christmas.iq.local import IQLocal
+from custom_components.noma_advanced_christmas.iq import local as iq_local
+from custom_components.noma_advanced_christmas.iq.coordinator import (
+    NomaIQDataUpdateCoordinator,
+)
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+
+def bulb():
+    return DeviceState(
+        "TEST0001",
+        "a19-edison",
+        "Test bulb",
+        {
+            "power": {"base_type": "integer", "read_only": False, "value": 0},
+            "voice_data": {"base_type": "string", "read_only": False, "value": ""},
+        },
+    )
+
+
+def local_account(monkeypatch):
+    monkeypatch.setattr(iq_local, "Store", Mock())
+    entry = SimpleNamespace(
+        entry_id="test",
+        options={
+            "local_host": "192.168.90.2",
+            "iq_local_port": 8081,
+        },
+    )
+    local = IQLocal(None, entry, SimpleNamespace(request=AsyncMock()), Mock())
+    local.store = SimpleNamespace(
+        async_load=AsyncMock(return_value={}), async_save=AsyncMock()
+    )
+    local.cloud_properties = {"a19-edison": ["voice_data"]}
+    return local
+
+
+@pytest.mark.asyncio
+async def test_christmas_fragmented_and_coalesced_reports_route_hub_commands():
+    client = NomaClient(None, "", "")
+    hub = NomaDevice("001122334455", is_hub=True, online=True)
+    child = NomaDevice("AABBCCDDEEFF", hub_mac=hub.mac, online=True)
+    client.devices = {d.key: d for d in (hub, child)}
+    changed = asyncio.Event()
+    client.set_state_callback(changed.set)
+    local = ChristmasLocal("127.0.0.1")
+    client.local = local
+    local.clients.add(client)
+    server = await asyncio.start_server(local.accept, "127.0.0.1", 0)
+    reader, writer = await asyncio.open_connection(
+        "127.0.0.1", server.sockets[0].getsockname()[1]
+    )
+    try:
+        assert await reader.readexactly(4) == b"mac?"
+        # Every handshake byte and every embedded frame byte can be fragmented.
+        hello = b"abc" + hub.mac.encode() + b"a"
+        writer.write(hello[:4])
+        await writer.drain()
+        writer.write(hello[4:])
+        await writer.drain()
+        await asyncio.wait_for(changed.wait(), 1)
+        changed.clear()
+        payload = bytes([1, 61, 0, 4, 6, 0, 10, 20, 30])
+        report = b"Bdata" + bytes.fromhex(child.mac) + build_frame(0xA6, payload, key=7)
+        for byte in report:
+            writer.write(bytes([byte]))
+            await writer.drain()
+            await asyncio.sleep(0)
+        await asyncio.wait_for(changed.wait(), 1)
+        assert child.power is True
+        assert child.brightness == 61
+        assert child.rgb == (10, 20, 30)
+        assert client.device_available(child)
+        # Command goes through the exact existing sendB codec to this fake hub.
+        command = build_frame(0xA3, b"\x00", key=0)
+        client._send(child, command)
+        expected = wrap_sendb(command, [child.mac])
+        assert await asyncio.wait_for(reader.readexactly(len(expected)), 1) == expected
+        writer.write(
+            b"Bswitch"
+            + bytes.fromhex(child.mac)
+            + b"\x00"
+            + b"Bbright"
+            + bytes.fromhex(child.mac)
+            + b"\x19"
+        )
+        await writer.drain()
+        await asyncio.sleep(0.01)
+        assert child.power is False
+        assert child.brightness == 25
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+        await local.close()
+
+
+@pytest.mark.asyncio
+async def test_christmas_unknown_device_is_rejected_and_shutdown_closes_sessions():
+    local = ChristmasLocal("127.0.0.1")
+    server = await asyncio.start_server(local.accept, "127.0.0.1", 0)
+    reader, writer = await asyncio.open_connection(
+        "127.0.0.1", server.sockets[0].getsockname()[1]
+    )
+    try:
+        assert await reader.readexactly(4) == b"mac?"
+        writer.write(b"abc001122334455a")
+        await writer.drain()
+        assert await asyncio.wait_for(reader.read(), 1) == b""
+        assert not local.connections
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+        await local.close()
+    assert not local.tasks
+
+
+def test_christmas_cloud_fallback_only_before_local_command_is_queued():
+    client = NomaClient(None, "", "")
+    device = NomaDevice("001122334455", online=True)
+    client._mqtt = SimpleNamespace(publish=Mock(), connected=True)
+    client.local = SimpleNamespace(send=Mock(return_value=False))
+    command = build_frame(0xA3, b"\x01", key=0)
+    client._send(device, command)
+    client._mqtt.publish.assert_called_once_with(device.mac, command)
+    client._mqtt.publish.reset_mock()
+    client.local.send.side_effect = OSError()
+    with pytest.raises(OSError):
+        client._send(device, command)
+    client._mqtt.publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_iq_uses_local_write_and_never_cloud_retries_uncertain_ack(monkeypatch):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    fake = SimpleNamespace(
+        async_set_property=AsyncMock(side_effect=WriteUnacknowledgedError("test")),
+        request_properties=Mock(),
+    )
+    local.devices[snapshot.serial] = fake
+    local.connected = Mock(return_value=True)
+    transport = AylaTransport(None)
+    transport.local = local
+    transport.request = AsyncMock()
+    with pytest.raises(NomaError, match="could not be confirmed"):
+        await transport.write(snapshot, [("power", 1)])
+    fake.async_set_property.assert_awaited_once_with("power", 1, "integer")
+    fake.request_properties.assert_called_once_with(["power"])
+    transport.request.assert_not_called()
+    assert snapshot.value("power") == 0
+
+
+@pytest.mark.asyncio
+async def test_iq_validation_precedes_all_writes_and_cloud_only_property_uses_cloud(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    local.connected = Mock(return_value=True)
+    local.write = AsyncMock()
+    transport = AylaTransport(None)
+    transport.local = local
+    transport.request = AsyncMock(return_value={"datapoint": {"value": ""}})
+    with pytest.raises(ValueError):
+        await transport.write(bulb(), [("power", 1), ("absent", 2)])
+    local.write.assert_not_called()
+    transport.request.assert_not_called()
+    await transport.write(bulb(), [("voice_data", "hello")])
+    local.write.assert_not_called()
+    transport.request.assert_awaited_once()
+    transport.request.reset_mock()
+    await transport.write(bulb(), [("power", 1)])
+    local.write.assert_awaited_once()
+    transport.request.assert_not_called()
+
+
+def test_iq_incoming_state_retains_capabilities_and_ignores_unknown_properties(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    local.snapshots = {snapshot.serial: snapshot}
+    local.datapoint(snapshot.serial, Datapoint("power", 1, "integer"))
+    assert snapshot.value("power") == 1
+    assert snapshot.writable("power")
+    local.datapoint(snapshot.serial, Datapoint("new_property", 3))
+    assert "new_property" not in snapshot.properties
+    local.connected = Mock(return_value=True)
+    snapshot.online = False
+    fallback = local.fallback()
+    assert fallback[snapshot.serial].online
+    assert fallback[snapshot.serial].source == "ayla_lan"
+    fallback[snapshot.serial].properties["power"]["value"] = 99
+    assert snapshot.value("power") == 1
+
+
+@pytest.mark.asyncio
+async def test_iq_callback_uses_tcp_peer_and_forwards_query_and_partial_status(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    local.server = SimpleNamespace(handle=Mock(return_value=(206, {"cmds": []})))
+    request = SimpleNamespace(
+        transport=SimpleNamespace(get_extra_info=lambda key: ("192.168.90.10", 12345)),
+        method="POST",
+        match_info={"path": "property/datapoint.json"},
+        query_string="cmd_id=5&status=200",
+        read=AsyncMock(return_value=b"{}"),
+        remote="malicious.invalid",
+    )
+    response = await local.handle(request)
+    assert response.status == 206
+    local.server.handle.assert_called_once_with(
+        "192.168.90.10", "POST", "property/datapoint.json", b"{}", "cmd_id=5&status=200"
+    )
+
+
+@pytest.mark.asyncio
+async def test_iq_sync_only_reads_and_uses_cached_keys(monkeypatch):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    local.keys = {snapshot.serial: {"key": "offline-test-key", "key_id": 1}}
+    running = asyncio.Event()
+
+    class FakeDevice:
+        def __init__(
+            self,
+            session,
+            host,
+            dsn,
+            key,
+            callback_host,
+            callback_port,
+            on_datapoint,
+            on_connection_change,
+            prime_properties,
+        ):
+            self.host, self.dsn = host, dsn
+            self.connected = False
+            self.prime = prime_properties
+            self.request_properties = Mock()
+            self.async_set_property = AsyncMock()
+
+        async def run(self):
+            running.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(iq_local, "AylaLanDevice", FakeDevice)
+    monkeypatch.setattr(iq_local, "async_get_clientsession", lambda hass: None)
+    metadata = {snapshot.serial: {"lan_enabled": True, "lan_ip": "192.168.90.10"}}
+    await local.sync({snapshot.serial: snapshot}, metadata)
+    await running.wait()
+    device = local.devices[snapshot.serial]
+    assert device.prime == ["power"]
+    local.transport.request.assert_not_called()
+    device.async_set_property.assert_not_called()
+    await local.sync({snapshot.serial: snapshot}, metadata)
+    assert list(device.request_properties.call_args.args[0]) == ["power"]
+    await local.stop()
+    assert not local.devices and not local.tasks
+
+
+@pytest.mark.asyncio
+async def test_iq_cloud_outage_keeps_only_live_lan_devices_available():
+    connected = bulb()
+    disconnected = bulb()
+    disconnected.serial = "TEST0002"
+    transport = SimpleNamespace(devices=AsyncMock(side_effect=NomaError("offline")))
+    coordinator = object.__new__(NomaIQDataUpdateCoordinator)
+    coordinator.transport = transport
+    coordinator.data = {connected.serial: connected, disconnected.serial: disconnected}
+    connected.source = "ayla_lan"
+    coordinator.local = SimpleNamespace(fallback=lambda: {connected.serial: connected})
+    result = await coordinator._async_update_data()
+    assert result[connected.serial].online
+    assert not result[disconnected.serial].online
+    coordinator.local.fallback = lambda: {}
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+@pytest.mark.asyncio
+async def test_gen1_local_identity_and_ascii_state_without_cloud():
+    client = NomaClient(None, "", "")
+    device = NomaDevice("001122334455", online=False)
+    client.devices = {device.key: device}
+    changed = asyncio.Event()
+    client.set_state_callback(changed.set)
+    local = ChristmasLocal("127.0.0.1")
+    client.local = local
+    local.clients.add(client)
+    server = await asyncio.start_server(local.accept, "127.0.0.1", 0)
+    reader, writer = await asyncio.open_connection(
+        "127.0.0.1", server.sockets[0].getsockname()[1]
+    )
+    try:
+        assert await reader.readexactly(4) == b"mac?"
+        writer.write(b"mac001122334455a")
+        await writer.drain()
+        await asyncio.wait_for(changed.wait(), 1)
+        assert client.device_available(device)
+        writer.write(b"switch\x00bright\x50")
+        await writer.drain()
+        await asyncio.sleep(0.01)
+        assert device.power is False and device.brightness == 80
+        writer.close()
+        await writer.wait_closed()
+        await asyncio.sleep(0.01)
+        assert not client.device_available(device)
+    finally:
+        server.close()
+        await server.wait_closed()
+        await local.close()
+
+
+@pytest.mark.asyncio
+async def test_christmas_accounts_share_listener_and_last_unload_closes_it(monkeypatch):
+    import custom_components.noma_advanced_christmas.local as module
+
+    fake_server = SimpleNamespace(close=Mock(), wait_closed=AsyncMock())
+    monkeypatch.setattr(
+        module.asyncio, "start_server", AsyncMock(return_value=fake_server)
+    )
+
+    async def advertise(self):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(ChristmasLocal, "advertise", advertise)
+    hass = SimpleNamespace(data={})
+    first = NomaClient(None, "", "")
+    second = NomaClient(None, "", "")
+    local = await ChristmasLocal.acquire(hass, "192.168.90.2", first)
+    assert await ChristmasLocal.acquire(hass, "192.168.90.2", second) is local
+    with pytest.raises(ValueError):
+        await ChristmasLocal.acquire(hass, "192.168.90.3", second)
+    await local.release(hass, first)
+    fake_server.close.assert_not_called()
+    await local.release(hass, second)
+    fake_server.close.assert_called_once()
+    assert not hass.data and local.discovery.done()

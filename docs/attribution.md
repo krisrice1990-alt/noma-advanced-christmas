@@ -19,3 +19,19 @@ Runtime dependency: [rewardone/ayla-iot-unofficial](https://github.com/rewardone
 The Android app was inspected for interoperability: package `com.canadiantire.noma`, version 6.9.1 (167). Catalogue definitions come from `supported_devices_info_prod.json` and the RGBIC entry in `Noma-field.json`. Relevant logic includes DeviceProperties, ColorPickerFragment, ExtensionsKt, ExperienceActionsViewModel, LightstripEditableProperties, ISourceLightstripImpl, CopilotSdkInteractor and StarConnect's Tuya adapter. Catalogue and property identifiers are documented; proprietary source and APK binaries are not included.
 
 The decompilation is incomplete in some methods; uncertain protocol behavior is explicitly left pending instead of guessed. The iQ model expansion was validated without a live iQ account or devices. Separate live Christmas verification is documented in the corresponding changes; this attribution does not claim physical validation of the iQ catalogue.
+
+## LAN transports
+
+Runtime dependency [Dr-Blank/aioayla-lan](https://github.com/Dr-Blank/aioayla-lan),
+version 0.2.5 (Apache-2.0), supplies Ayla LAN registration, encrypted sessions,
+callback routing, and acknowledgement handling. NOMA Cloud integrates its public
+API without vendoring library source.
+
+The Advanced Christmas LAN listener follows the socket and routing logic observed
+in Android app 4.2.2, specifically MyApp's TCP listener, IPv4 UDP advertisement,
+identity queries, local-first routing in p0/r0, and existing sendB frame wrapper.
+The transport reuses NOMA Cloud's existing protocol codec and report parser.
+
+The iQ cloud-only LAN exclusions in iq/lan_cloud_properties.json come from the
+cloud_properties entries in app 6.9.1's supported_devices_info_prod.json. They
+contain model/property identifiers only. Physical LAN commands were not tested.

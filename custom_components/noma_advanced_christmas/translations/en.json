@@ -103,7 +103,18 @@
         "menu_options": {
           "christmas": "Advanced Christmas only",
           "iq": "NOMA iQ only",
-          "both": "Both services"
+          "both": "Both services",
+          "local": "Local control"
+        }
+      },
+      "local": {
+        "title": "Local control",
+        "description": "Enable LAN transport for compatible devices. Enter Home Assistant's LAN IPv4 address. Christmas uses TCP 8080 and LAN broadcast. iQ uses the callback port below. Cloud sign-in is still required during startup.",
+        "data": {
+          "christmas_local": "Advanced Christmas local control",
+          "iq_local": "NOMA iQ local control",
+          "local_host": "Home Assistant LAN IPv4 address",
+          "iq_local_port": "iQ callback TCP port"
         }
       }
     },
@@ -115,7 +126,8 @@
       "invalid_auth_iq": "The NOMA iQ service did not accept those credentials. Check the login in that app, or choose separate logins.",
       "cannot_connect_christmas": "Could not reach Advanced Christmas. Try again when the service is available.",
       "cannot_connect_iq": "Could not reach NOMA iQ. Try again when the service is available.",
-      "wrong_account": "Use the same account email that is already configured. To change accounts, use Configure instead."
+      "wrong_account": "Use the same account email that is already configured. To change accounts, use Configure instead.",
+      "invalid_local_host": "Enter a private LAN IPv4 address reachable by the devices."
     },
     "abort": {
       "already_configured": "This NOMA account is already set up."

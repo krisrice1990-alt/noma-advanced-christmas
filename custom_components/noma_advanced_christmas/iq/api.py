@@ -23,6 +23,8 @@ class AylaTransport:
         self._auth_lock = asyncio.Lock()
         self._auth_generation = 0
         self._command_locks: dict[str, asyncio.Lock] = {}
+        self.local = None
+        self.metadata = {}
 
     async def authenticate(self):
         try:
@@ -130,6 +132,13 @@ class AylaTransport:
                 raw.get("model"),
             )
 
+        self.metadata = {
+            item["device"]["dsn"]: item["device"]
+            for item in data
+            if isinstance(item, dict)
+            and isinstance(item.get("device"), dict)
+            and isinstance(item["device"].get("dsn"), str)
+        }
         # Await every request before returning an error; do not leave orphan
         # polls running during a failed setup/reload.
         results = await asyncio.gather(
@@ -149,6 +158,13 @@ class AylaTransport:
         for name, value in values:
             device.validate(name, value)
         async with self._command_locks.setdefault(device.serial, asyncio.Lock()):
+            if (
+                self.local
+                and self.local.connected(device.serial)
+                and all(self.local.supports(device, name) for name, _ in values)
+            ):
+                await self.local.write(device, values)
+                return
             for name, value in values:
                 response = await self.request(
                     "POST",

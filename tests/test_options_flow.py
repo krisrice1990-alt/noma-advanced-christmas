@@ -41,7 +41,7 @@ async def test_configure_registered_as_native_options_flow():
     f, entry, manager = setup()
     result = await f.async_step_init()
     assert result["step_id"] == "init"
-    assert result["menu_options"] == ["christmas", "iq", "both"]
+    assert result["menu_options"] == ["christmas", "iq", "both", "local"]
     assert f._target_entry is entry
     manager.async_update_entry.assert_not_called()
     manager.async_schedule_reload.assert_not_called()
@@ -104,6 +104,7 @@ def test_options_steps_have_translations():
     )
     options = json.loads(path.read_text())["options"]
     assert set(options["step"]) == {
+        "local",
         "init",
         "both",
         "credentials",
@@ -138,3 +139,33 @@ def test_only_configure_and_reauthentication_are_exposed():
     assert not hasattr(NomaConfigFlow, "async_step_reconfigure")
     assert callable(NomaConfigFlow.async_get_options_flow)
     assert callable(NomaConfigFlow.async_step_reauth)
+
+
+@pytest.mark.asyncio
+async def test_local_options_preserve_accounts_and_reject_invalid_address():
+    flow, entry, manager = setup()
+    await flow.async_step_init()
+    original = dict(entry.data)
+    result = await flow.async_step_local(
+        {
+            "iq_local": True,
+            "christmas_local": True,
+            "local_host": "https://example.invalid",
+            "iq_local_port": 8081,
+        }
+    )
+    assert result["errors"] == {"local_host": "invalid_local_host"}
+    manager.async_update_entry.assert_not_called()
+    result = await flow.async_step_local(
+        {
+            "iq_local": True,
+            "christmas_local": True,
+            "local_host": "192.168.90.2",
+            "iq_local_port": 8081,
+        }
+    )
+    assert result["data"]["keep"] == "setting"
+    assert result["data"]["iq_local"] is True
+    assert entry.data == original
+    manager.async_update_entry.assert_called_once_with(entry, options=result["data"])
+    manager.async_schedule_reload.assert_called_once_with(entry.entry_id)

@@ -339,7 +339,56 @@ class NomaOptionsFlow(AccountFlowMixin, config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         self._target_entry = self.config_entry
         return self.async_show_menu(
-            step_id="init", menu_options=["christmas", "iq", "both"]
+            step_id="init", menu_options=["christmas", "iq", "both", "local"]
+        )
+
+    async def async_step_local(self, user_input=None):
+        import ipaddress
+
+        errors = {}
+        if user_input is not None:
+            enabled = user_input.get("christmas_local") or user_input.get("iq_local")
+            try:
+                host = ipaddress.IPv4Address(user_input.get("local_host", ""))
+                if not host.is_private or host.is_loopback or host.is_unspecified:
+                    raise ValueError
+            except ValueError:
+                if enabled:
+                    errors["local_host"] = "invalid_local_host"
+            if not errors:
+                options = dict(self.config_entry.options)
+                options.update(user_input)
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, options=options
+                )
+                self.hass.config_entries.async_schedule_reload(
+                    self.config_entry.entry_id
+                )
+                return self.async_create_entry(title="", data=options)
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="local",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        "christmas_local", default=options.get("christmas_local", False)
+                    ): bool,
+                    vol.Optional(
+                        "iq_local", default=options.get("iq_local", False)
+                    ): bool,
+                    vol.Optional(
+                        "local_host", default=options.get("local_host", "")
+                    ): str,
+                    vol.Optional(
+                        "iq_local_port", default=options.get("iq_local_port", 8081)
+                    ): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(min=1024, max=65535),
+                        vol.NotIn([8080]),
+                    ),
+                }
+            ),
+            errors=errors,
         )
 
     def _async_current_entries(self):

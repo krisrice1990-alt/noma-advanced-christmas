@@ -1,0 +1,13 @@
+{
+  "plug-1": [
+    "voice_data"
+  ],
+  "plug-2": [
+    "voice_data",
+    "outlet_names"
+  ],
+  "pwrstrip-4": [
+    "voice_data",
+    "outlet_names"
+  ]
+}

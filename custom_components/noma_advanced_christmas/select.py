@@ -119,8 +119,7 @@ class NomaAnimationMode(CoordinatorEntity[NomaCoordinator], SelectEntity):
         return (
             super().available
             and device is not None
-            and device.online
-            and self.coordinator.client.mqtt_connected
+            and self.coordinator.client.device_available(device)
         )
 
     @property

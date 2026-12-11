@@ -87,7 +87,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return True
     coordinator = await setup_christmas(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        await coordinator.async_shutdown()
+        await coordinator.client.async_stop()
+        raise
     return True
 
 
@@ -116,7 +122,12 @@ async def setup_christmas(hass, entry):
     # ConfigEntryAuthFailed / ConfigEntryNotReady on failure.
     from .providers import first_refresh
 
-    await first_refresh(coordinator, entry)
+    try:
+        await first_refresh(coordinator, entry)
+    except BaseException:
+        await coordinator.async_shutdown()
+        await client.async_stop()
+        raise
 
     # The client owns MQTT retries, including a failed first connection.
     # Entities remain unavailable until MQTT connects; REST is discovery only.

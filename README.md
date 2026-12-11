@@ -100,6 +100,8 @@ then add **NOMA Cloud** from **Settings > Devices & services > Add integration**
 
 ## Setup
 
+Optional LAN transports for both families are available through **Configure → Local control**. See [Local control](docs/local-control.md) for setup, cloud startup requirements, and experimental status.
+
 1. Select **Advanced Christmas only**, **NOMA iQ only**, or **Both services**.
 2. For one service, enter that app account's email and password.
 3. For both services, choose whether the two accounts share the same email and

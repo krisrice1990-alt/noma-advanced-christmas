@@ -25,14 +25,52 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
             config_entry=entry,
         )
         self.transport = transport
+        self.local = None
+        self.cloud_online = {}
+        self.cloud_available = False
 
     async def _async_update_data(self):
         try:
-            return await self.transport.devices()
+            devices = await self.transport.devices()
+            self.cloud_available = True
+            self.cloud_online = {serial: d.online for serial, d in devices.items()}
+            if self.local:
+                await self.local.sync(devices, self.transport.metadata)
+                for serial, device in devices.items():
+                    if self.local.connected(serial):
+                        device.online = True
+                        device.source = "ayla_lan"
+            return devices
         except NomaAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except NomaError as err:
+            self.cloud_available = False
+            if self.local and self.local.fallback():
+                # Retain disconnected devices as unavailable so discovery remains stable.
+                from copy import deepcopy
+
+                devices = deepcopy(self.data or {})
+                for device in devices.values():
+                    device.online = False
+                devices.update(self.local.fallback())
+                return devices
             raise UpdateFailed(str(err)) from err
+
+    def local_changed(self):
+        if self.data:
+            for serial, snapshot in self.data.items():
+                connected = self.local.connected(serial)
+                snapshot.online = connected or (self.cloud_available and self.cloud_online.get(serial, False))
+                snapshot.source = "ayla_lan" if connected else "ayla"
+                local_snapshot = self.local.snapshots.get(serial)
+                if connected and local_snapshot:
+                    snapshot.properties = local_snapshot.properties
+            self.async_set_updated_data(dict(self.data))
+
+    async def async_shutdown(self):
+        if self.local:
+            await self.local.stop()
+        await super().async_shutdown()
 
     def device(self, serial):
         return (self.data or {}).get(serial)

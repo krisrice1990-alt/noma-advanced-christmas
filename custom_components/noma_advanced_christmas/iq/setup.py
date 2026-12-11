@@ -29,5 +29,20 @@ async def setup_coordinator(hass, entry):
     coordinator = NomaIQDataUpdateCoordinator(hass, entry, transport)
     from ..providers import first_refresh
 
-    await first_refresh(coordinator, entry)
+    try:
+        if getattr(entry, "options", {}).get("iq_local"):
+            from .local import IQLocal
+
+            local = IQLocal(hass, entry, transport, coordinator.local_changed)
+            coordinator.local = transport.local = local
+            await local.start()
+        await first_refresh(coordinator, entry)
+    except (OSError, ValueError) as err:
+        await coordinator.async_shutdown()
+        raise ConfigEntryNotReady(
+            "NOMA iQ LAN listener could not start; check its address and port"
+        ) from err
+    except BaseException:
+        await coordinator.async_shutdown()
+        raise
     return coordinator

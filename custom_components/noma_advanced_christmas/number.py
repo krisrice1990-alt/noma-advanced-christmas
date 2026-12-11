@@ -97,9 +97,8 @@ class NomaSpeed(CoordinatorEntity[NomaCoordinator], NumberEntity):
         return (
             super().available
             and device is not None
-            and device.online
+            and self.coordinator.client.device_available(device)
             and (device.theme in range(1, 6) or device.effect in (2, 3))
-            and self.coordinator.client.mqtt_connected
         )
 
     @property
