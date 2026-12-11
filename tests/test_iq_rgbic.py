@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.components.light import ColorMode
 from homeassistant.exceptions import ServiceValidationError
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
-from custom_components.noma_advanced_christmas.iq.rgbic import NomaRGBIC
+from custom_components.noma_connect.iq.model import DeviceState
+from custom_components.noma_connect.iq.rgbic import NomaRGBIC
 
 
 def make(**override):

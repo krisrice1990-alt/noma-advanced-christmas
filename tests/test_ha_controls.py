@@ -12,7 +12,7 @@ pkg = types.ModuleType("noma_controls_test")
 pkg.__path__ = [
     str(
         Path(__file__).resolve().parents[1]
-        / "custom_components/noma_advanced_christmas"
+        / "custom_components/noma_connect"
     )
 ]
 sys.modules[pkg.__name__] = pkg

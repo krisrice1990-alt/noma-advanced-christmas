@@ -3,18 +3,18 @@ from unittest.mock import AsyncMock, Mock
 import json
 from pathlib import Path
 import pytest
-from custom_components.noma_advanced_christmas.config_flow import (
+from custom_components.noma_connect.config_flow import (
     NomaConfigFlow,
     NomaOptionsFlow,
 )
-from custom_components.noma_advanced_christmas.providers import CHRISTMAS, IQ
-from custom_components.noma_advanced_christmas.api import NomaAuthError
+from custom_components.noma_connect.providers import CHRISTMAS, IQ
+from custom_components.noma_connect.api import NomaAuthError
 
 
 def setup():
     entry = SimpleNamespace(
         entry_id="existing",
-        domain="noma_advanced_christmas",
+        domain="noma_connect",
         options={"keep": "setting"},
         data={"email": "c@example.invalid", "password": "old-secret"},
     )
@@ -100,7 +100,7 @@ async def test_configure_both_separate_saves_once_after_both_logins():
 def test_options_steps_have_translations():
     path = (
         Path(__file__).parents[1]
-        / "custom_components/noma_advanced_christmas/strings.json"
+        / "custom_components/noma_connect/strings.json"
     )
     options = json.loads(path.read_text())["options"]
     assert set(options["step"]) == {

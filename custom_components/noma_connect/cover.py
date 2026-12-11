@@ -1,4 +1,4 @@
-"""NOMA Cloud cover platform."""
+"""NOMA Connect cover platform."""
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

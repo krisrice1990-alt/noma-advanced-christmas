@@ -2,11 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
-from custom_components.noma_advanced_christmas.iq.light import NomaLight
-from custom_components.noma_advanced_christmas.iq.cover import NomaGarageDoor
-from custom_components.noma_advanced_christmas.iq.fan import NomaFan
-from custom_components.noma_advanced_christmas.iq.climate import NomaClimate
+from custom_components.noma_connect.iq.model import DeviceState
+from custom_components.noma_connect.iq.light import NomaLight
+from custom_components.noma_connect.iq.cover import NomaGarageDoor
+from custom_components.noma_connect.iq.fan import NomaFan
+from custom_components.noma_connect.iq.climate import NomaClimate
 
 
 def fixture(model, values):

@@ -1,7 +1,7 @@
-"""NOMA Cloud switch platform."""
+"""NOMA Connect sensor platform."""
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     from .providers import setup_platform
 
-    await setup_platform(hass, entry, async_add_entities, "switch")
+    await setup_platform(hass, entry, async_add_entities, "sensor")

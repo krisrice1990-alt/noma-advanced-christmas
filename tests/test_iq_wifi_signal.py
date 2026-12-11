@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
-from custom_components.noma_advanced_christmas.iq.profiles import extra_controls
-from custom_components.noma_advanced_christmas.iq.sensor import NomaSensor
+from custom_components.noma_connect.iq.model import DeviceState
+from custom_components.noma_connect.iq.profiles import extra_controls
+from custom_components.noma_connect.iq.sensor import NomaSensor
 
 
 def test_signal_strength_requires_reported_property():

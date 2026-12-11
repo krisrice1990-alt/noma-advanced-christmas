@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import pytest
-from custom_components.noma_advanced_christmas import config_flow as module
-from custom_components.noma_advanced_christmas.iq import setup as iq_setup
-from custom_components.noma_advanced_christmas.iq.api import NomaAuthError
+from custom_components.noma_connect import config_flow as module
+from custom_components.noma_connect.iq import setup as iq_setup
+from custom_components.noma_connect.iq.api import NomaAuthError
 
 
 def flow():

@@ -6,7 +6,7 @@ import json
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-DOMAIN = "noma_advanced_christmas"
+DOMAIN = "noma_connect"
 
 
 def build(output, tag=None):
@@ -27,7 +27,7 @@ def build(output, tag=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "dist/noma-cloud.zip")
+    parser.add_argument("--output", type=Path, default=ROOT / "dist/noma-connect.zip")
     parser.add_argument("--tag")
     args = parser.parse_args()
     build(args.output, args.tag)

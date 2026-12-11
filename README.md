@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="custom_components/noma_advanced_christmas/brand/logo.png" alt="NOMA Cloud" width="520">
+<img src="custom_components/noma_connect/brand/logo.png" alt="NOMA Connect" width="520">
 
 [![Marketplace Custom](https://img.shields.io/badge/MARKETPLACE-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/integrations/marketplace/)
 [![Latest release](https://img.shields.io/github/v/release/krisrice1990-alt/noma-cloud?include_prereleases&style=for-the-badge&logo=github&logoColor=white&label=RELEASE&labelColor=555555&color=22C55E)](https://github.com/krisrice1990-alt/noma-cloud/releases)
@@ -10,7 +10,7 @@
 
 ## What It Does
 
-NOMA Cloud brings NOMA Advanced Christmas and NOMA iQ devices into Home Assistant.
+NOMA Connect brings NOMA Advanced Christmas and NOMA iQ devices into Home Assistant.
 Choose **Advanced Christmas only**, **NOMA iQ only**, or **Both services**.
 For both services, choose one shared login or enter separate app logins.
 Both accounts can live in one Home Assistant integration entry, with independent
@@ -70,13 +70,13 @@ automations are not implemented.
 2. Select **Add from link** and enter
    `https://github.com/krisrice1990-alt/noma-cloud`.
 3. Select **Add**. If a content type is requested, choose **Integration**.
-4. Open **NOMA Cloud** and select **Install**. Connect GitHub if the Marketplace
+4. Open **NOMA Connect** and select **Install**. Connect GitHub if the Marketplace
    requests it for this custom repository.
 5. Follow the integration setup flow after installation. If Home Assistant asks
-   for a restart, restart first, then select **NOMA Cloud** under
+   for a restart, restart first, then select **NOMA Connect** under
    **Settings > Devices & services > Add integration**.
 
-The Marketplace downloads the published `noma-cloud.zip` release asset, so its
+The Marketplace downloads the published `noma-connect.zip` release asset, so its
 downloads are included in GitHub's release download count.
 
 ### Pre-releases
@@ -84,19 +84,19 @@ downloads are included in GitHub's release download count.
 The combined integration is currently available as a beta. To see beta versions,
 open its repository device under **Settings > Devices & services > Marketplace**,
 enable the disabled diagnostic **Pre-release** entity, then turn its switch on.
-The Marketplace will then offer prereleases for NOMA Cloud.
+The Marketplace will then offer prereleases for NOMA Connect.
 
 ### Manual
 
-Download **noma-cloud.zip** from [Releases](https://github.com/krisrice1990-alt/noma-cloud/releases).
+Download **noma-connect.zip** from [Releases](https://github.com/krisrice1990-alt/noma-cloud/releases).
 Extract its contents into:
 
 ```text
-/config/custom_components/noma_advanced_christmas
+/config/custom_components/noma_connect
 ```
 
 `manifest.json` should be directly inside that directory. Restart Home Assistant,
-then add **NOMA Cloud** from **Settings > Devices & services > Add integration**.
+then add **NOMA Connect** from **Settings > Devices & services > Add integration**.
 
 ## Setup
 
@@ -137,10 +137,10 @@ require a known current state before issuing the app's toggle command.
 
 Update through the Marketplace and restart Home Assistant when prompted. Existing Advanced
 Christmas entries do not need to be removed or added again. The internal folder
-and domain stay `noma_advanced_christmas` to preserve existing installations.
+and domain stay `noma_connect` to preserve existing installations.
 
 Standalone `nomaiq` installations require manual migration: disable the old entry,
-add its account through NOMA Cloud, and check dashboards and automations before
+add its account through NOMA Connect, and check dashboards and automations before
 removing the old installation. Automatic entity-registry migration is not provided.
 See [installation and migration](INSTALL.md).
 
@@ -164,25 +164,25 @@ properties, and not every function in the official app is implemented.
 
 ## Credits And Attribution
 
-NOMA Cloud builds on [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
+NOMA Connect builds on [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
 
 | Project / contributor | Contribution or reference used |
 | --- | --- |
 | [mnfjorge/hacs-nomaiq](https://github.com/mnfjorge/hacs-nomaiq) | Base for the iQ integration, including its original garage-door and light support. |
 | [tszulc/hacs-nomaiq](https://github.com/tszulc/hacs-nomaiq) | Device snapshots, coordinator structure, and humidity-device patterns consulted and adapted for the iQ backend. |
 | [bains9/hacs-nomaiq](https://github.com/bains9/hacs-nomaiq) | Reference for ceiling-fan controls, fan-light white-temperature indices, and paired watering-zone switches. |
-| [infovirtuel/hacs-nomaiq](https://github.com/infovirtuel/hacs-nomaiq) | Color-light implementation reference. NOMA Cloud's RGB encoding was checked independently against the app. |
+| [infovirtuel/hacs-nomaiq](https://github.com/infovirtuel/hacs-nomaiq) | Color-light implementation reference. NOMA Connect's RGB encoding was checked independently against the app. |
 | [lyntoo/ha-noma-iq](https://github.com/lyntoo/ha-noma-iq) | Reference for air-conditioner models, operating modes, and fan-speed mappings. |
 | [williamcadev/hacs-nomaiq](https://github.com/williamcadev/hacs-nomaiq) and [upstream PR #5](https://github.com/mnfjorge/hacs-nomaiq/pull/5) | Reference for door/window contact state and battery properties. |
 | [goofee76/hacs-nomaiq](https://github.com/goofee76/hacs-nomaiq) | Dehumidifier implementation consulted to corroborate property mappings. |
 | [gravyflex/noma-iq-homeassistant](https://github.com/gravyflex/noma-iq-homeassistant) | Dehumidifier controls, modes, and alarm-property reference. |
 | [M-underscore-at/hacs-nomaiq](https://github.com/M-underscore-at/hacs-nomaiq) | Additional humidifier, dehumidifier, and property-driven switch implementation reviewed during the model audit. |
-| [rewardone/ayla-iot-unofficial](https://github.com/rewardone/ayla-iot-unofficial) | Ayla cloud client library used by NOMA Cloud's iQ backend. |
+| [rewardone/ayla-iot-unofficial](https://github.com/rewardone/ayla-iot-unofficial) | Ayla cloud client library used by NOMA Connect's iQ backend. |
 
 A reference credit does not mean every feature or implementation from that project
 was copied. The original iQ base is GPL-3.0; this repository includes the
 [GPL-3.0 license](LICENSE). See [detailed attribution and inspected commits](docs/attribution.md)
-for provenance, and [brand artwork sources](custom_components/noma_advanced_christmas/brand/SOURCE.md)
+for provenance, and [brand artwork sources](custom_components/noma_connect/brand/SOURCE.md)
 for the logo. Vendor apps were studied for interoperability; their proprietary
 source code and APKs are not distributed in this repository.
 
@@ -197,3 +197,11 @@ reloads, RGB/RGBIC behavior and command validation. Physical iQ operation remain
 unverified. See [attribution](docs/attribution.md) and [GPL-3.0](LICENSE).
 NOMA trademarks belong to their owners; this project is not affiliated with NOMA,
 Canadian Tire or Gemmy.
+
+## NOMA Connect rename
+
+The integration domain and manual-install folder are now noma_connect. This is a
+full rename from the previous noma_advanced_christmas domain. Existing test
+installations require a one-time configuration/entity migration before installing
+the renamed build. Repository links continue to use the current noma-cloud URL
+until the repository owner renames it.

@@ -1,13 +1,13 @@
 import importlib
 import pytest
-from custom_components.noma_advanced_christmas.iq.model import (
+from custom_components.noma_connect.iq.model import (
     DeviceState,
     boolean,
     rgb_to_decimal,
     decimal_to_rgb,
 )
-from custom_components.noma_advanced_christmas.iq.profiles import extra_controls
-from custom_components.noma_advanced_christmas.iq.light import (
+from custom_components.noma_connect.iq.profiles import extra_controls
+from custom_components.noma_connect.iq.light import (
     interpolate,
     WHITE_ANCHORS,
     light_profile,
@@ -74,4 +74,4 @@ def test_unknown_models_not_guessed():
     ],
 )
 def test_platform_import(module):
-    importlib.import_module("custom_components.noma_advanced_christmas.iq." + module)
+    importlib.import_module("custom_components.noma_connect.iq." + module)

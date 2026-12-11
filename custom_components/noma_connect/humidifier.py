@@ -1,4 +1,4 @@
-"""NOMA Cloud humidifier platform."""
+"""NOMA Connect humidifier platform."""
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

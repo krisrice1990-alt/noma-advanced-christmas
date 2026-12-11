@@ -1,10 +1,10 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import pytest
-import custom_components.noma_advanced_christmas as integration
-from custom_components.noma_advanced_christmas.iq import setup as iq_setup
-from custom_components.noma_advanced_christmas.iq.api import NomaError, NomaAuthError
-from custom_components.noma_advanced_christmas.iq.discovery import setup_entities
+import custom_components.noma_connect as integration
+from custom_components.noma_connect.iq import setup as iq_setup
+from custom_components.noma_connect.iq.api import NomaError, NomaAuthError
+from custom_components.noma_connect.iq.discovery import setup_entities
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 

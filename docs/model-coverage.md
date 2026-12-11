@@ -36,4 +36,4 @@ App catalogue: NOMA iQ 6.9.1 (167). All status below is code inspection/offline 
 | `smart-lock` | Smart Door Lock | Excluded: Tuya-backed model; use a suitable Tuya integration |
 | `rgbic` | RGBIC light strip | Dedicated Ayla RGB/white/effect driver implemented; no live test |
 
-29 model profiles have an Ayla entity path. The smart lock and Smoke/CO Alarm are deliberately excluded from NOMA Cloud. Profile coverage does not mean every app function has been ported. Schedules, provisioning, firmware updates, pairing/deletion and cloud automation are not implemented. Grow-light spectrum selection remains pending.
+29 model profiles have an Ayla entity path. The smart lock and Smoke/CO Alarm are deliberately excluded from NOMA Connect. Profile coverage does not mean every app function has been ported. Schedules, provisioning, firmware updates, pairing/deletion and cloud automation are not implemented. Grow-light spectrum selection remains pending.
