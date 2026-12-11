@@ -348,13 +348,14 @@ class NomaOptionsFlow(AccountFlowMixin, config_entries.OptionsFlow):
         errors = {}
         if user_input is not None:
             enabled = user_input.get("christmas_local") or user_input.get("iq_local")
-            try:
-                host = ipaddress.IPv4Address(user_input.get("local_host", ""))
-                if not host.is_private or host.is_loopback or host.is_unspecified:
-                    raise ValueError
-            except ValueError:
-                if enabled:
-                    errors["local_host"] = "invalid_local_host"
+            if user_input.get("local_host"):
+                try:
+                    host = ipaddress.IPv4Address(user_input["local_host"])
+                    if not host.is_private or host.is_loopback or host.is_unspecified:
+                        raise ValueError
+                except ValueError:
+                    if enabled:
+                        errors["local_host"] = "invalid_local_host"
             if not errors:
                 options = dict(self.config_entry.options)
                 options.update(user_input)
@@ -371,19 +372,19 @@ class NomaOptionsFlow(AccountFlowMixin, config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional(
-                        "christmas_local", default=options.get("christmas_local", False)
+                        "christmas_local", default=options.get("christmas_local", True)
                     ): bool,
                     vol.Optional(
-                        "iq_local", default=options.get("iq_local", False)
+                        "iq_local", default=options.get("iq_local", True)
                     ): bool,
                     vol.Optional(
                         "local_host", default=options.get("local_host", "")
                     ): str,
                     vol.Optional(
-                        "iq_local_port", default=options.get("iq_local_port", 8081)
+                        "iq_local_port", default=options.get("iq_local_port", 0)
                     ): vol.All(
                         vol.Coerce(int),
-                        vol.Range(min=1024, max=65535),
+                        vol.Any(0, vol.Range(min=1024, max=65535)),
                         vol.NotIn([8080]),
                     ),
                 }

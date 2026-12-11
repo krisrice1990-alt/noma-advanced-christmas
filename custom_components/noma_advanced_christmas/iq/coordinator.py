@@ -24,12 +24,30 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
             update_interval=timedelta(seconds=30),
             config_entry=entry,
         )
+        self.entry = entry
         self.transport = transport
         self.local = None
         self.cloud_online = {}
         self.cloud_available = False
 
+    async def ensure_local(self):
+        if self.local or not self.entry.options.get("iq_local", True):
+            return
+        from .local import IQLocal
+
+        local = IQLocal(self.hass, self.entry, self.transport, self.local_changed)
+        try:
+            await local.start()
+        except OSError, ValueError, HomeAssistantError:
+            await local.stop()
+            _LOGGER.warning(
+                "NOMA iQ local listener unavailable; using cloud fallback and retrying"
+            )
+            return
+        self.local = self.transport.local = local
+
     async def _async_update_data(self):
+        await self.ensure_local()
         try:
             devices = await self.transport.devices()
             self.cloud_available = True
@@ -60,7 +78,9 @@ class NomaIQDataUpdateCoordinator(DataUpdateCoordinator):
         if self.data:
             for serial, snapshot in self.data.items():
                 connected = self.local.connected(serial)
-                snapshot.online = connected or (self.cloud_available and self.cloud_online.get(serial, False))
+                snapshot.online = connected or (
+                    self.cloud_available and self.cloud_online.get(serial, False)
+                )
                 snapshot.source = "ayla_lan" if connected else "ayla"
                 local_snapshot = self.local.snapshots.get(serial)
                 if connected and local_snapshot:

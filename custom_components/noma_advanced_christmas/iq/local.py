@@ -21,6 +21,7 @@ from aioayla_lan import (
     LanKey,
     AylaLanError,
     InvalidKeyError,
+    WriteUnacknowledgedError,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -39,15 +40,22 @@ class IQLocal:
         self.transport = transport
         self.changed = changed
         self.server = AylaLanServer()
+        self.host = entry.options.get("local_host")
+        self.port = entry.options.get("iq_local_port", 0)
         self.runner = None
         self.devices = {}
         self.tasks = {}
         self.snapshots = {}
         self.keys = {}
         self.cloud_properties = {}
+        self.revisions = {}
+        self.updated = asyncio.Event()
         self.store = Store(hass, 1, f"noma_iq_lan.{entry.entry_id}")
 
     async def start(self):
+        from ..local_network import async_callback_host
+
+        self.host = await async_callback_host(self.hass, self.entry.options)
         self.keys = await self.store.async_load() or {}
         self.cloud_properties = await self.hass.async_add_executor_job(
             lambda: json.loads(
@@ -61,10 +69,11 @@ class IQLocal:
             await self.runner.setup()
             site = web.TCPSite(
                 self.runner,
-                self.entry.options["local_host"],
-                self.entry.options.get("iq_local_port", 8081),
+                self.host,
+                self.port,
             )
             await site.start()
+            self.port = self.runner.addresses[0][1]
         except BaseException:
             await self.stop()
             raise
@@ -83,6 +92,16 @@ class IQLocal:
         return web.json_response(body, status=status)
 
     async def sync(self, snapshots, metadata):
+        # Cloud discovery refreshes capabilities. Fresh LAN values remain primary.
+        for serial, snapshot in snapshots.items():
+            previous = self.snapshots.get(serial)
+            if self.connected(serial) and previous:
+                for name, prop in snapshot.properties.items():
+                    if (
+                        self.revisions.get((serial, name), 0)
+                        and name in previous.properties
+                    ):
+                        prop["value"] = previous.value(name)
         self.snapshots = snapshots
         for serial in set(self.devices) - set(snapshots):
             await self.remove(serial)
@@ -141,8 +160,8 @@ class IQLocal:
                 host,
                 serial,
                 LanKey(key["key"], key["key_id"]),
-                self.entry.options["local_host"],
-                self.entry.options.get("iq_local_port", 8081),
+                self.host,
+                self.port,
                 lambda point, serial=serial: self.datapoint(serial, point),
                 lambda connected: self.changed(),
                 prime_properties=[
@@ -183,6 +202,9 @@ class IQLocal:
             return
         # Preserve cloud-supplied writability and capability metadata.
         snapshot.properties[point.name]["value"] = point.value
+        key = (serial, point.name)
+        self.revisions[key] = self.revisions.get(key, 0) + 1
+        self.updated.set()
         self.changed()
 
     def fallback(self):
@@ -199,16 +221,38 @@ class IQLocal:
     def supports(self, snapshot, name):
         return name not in self.cloud_properties.get(snapshot.model, ())
 
+    async def confirm_readback(self, serial, name, value, revision):
+        self.devices[serial].request_properties([name])
+        async with asyncio.timeout(5):
+            while True:
+                self.updated.clear()
+                current = self.snapshots.get(serial)
+                if (
+                    self.revisions.get((serial, name), 0) > revision
+                    and current is not None
+                    and current.value(name) == value
+                ):
+                    return
+                await self.updated.wait()
+
     async def write(self, snapshot, values):
         device = self.devices[snapshot.serial]
         for name, value in values:
+            revision = self.revisions.get((snapshot.serial, name), 0)
+            prop = snapshot.properties[name]
             try:
-                await device.async_set_property(
-                    name, value, snapshot.properties[name]["base_type"]
-                )
-            except AylaLanError as err:
-                # A missing acknowledgement may follow an applied command.
-                # Never repeat it through the cloud.
+                if prop.get("ack_enabled") is False:
+                    device.set_property(name, value, prop["base_type"])
+                    await self.confirm_readback(snapshot.serial, name, value, revision)
+                else:
+                    try:
+                        await device.async_set_property(name, value, prop["base_type"])
+                    except WriteUnacknowledgedError:
+                        await self.confirm_readback(
+                            snapshot.serial, name, value, revision
+                        )
+            except (AylaLanError, TimeoutError) as err:
+                # An uncertain write is never repeated through the cloud.
                 device.request_properties([name])
                 raise NomaError(
                     "NOMA iQ local write could not be confirmed; refresh state"

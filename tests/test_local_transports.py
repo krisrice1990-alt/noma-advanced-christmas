@@ -162,6 +162,7 @@ async def test_iq_uses_local_write_and_never_cloud_retries_uncertain_ack(monkeyp
         request_properties=Mock(),
     )
     local.devices[snapshot.serial] = fake
+    local.confirm_readback = AsyncMock(side_effect=TimeoutError())
     local.connected = Mock(return_value=True)
     transport = AylaTransport(None)
     transport.local = local
@@ -290,6 +291,7 @@ async def test_iq_cloud_outage_keeps_only_live_lan_devices_available():
     disconnected.serial = "TEST0002"
     transport = SimpleNamespace(devices=AsyncMock(side_effect=NomaError("offline")))
     coordinator = object.__new__(NomaIQDataUpdateCoordinator)
+    coordinator.ensure_local = AsyncMock()
     coordinator.transport = transport
     coordinator.data = {connected.serial: connected, disconnected.serial: disconnected}
     connected.source = "ayla_lan"
@@ -361,3 +363,102 @@ async def test_christmas_accounts_share_listener_and_last_unload_closes_it(monke
     await local.release(hass, second)
     fake_server.close.assert_called_once()
     assert not hass.data and local.discovery.done()
+
+
+@pytest.mark.asyncio
+async def test_local_address_auto_detection_and_manual_override(monkeypatch):
+    import custom_components.noma_advanced_christmas.local_network as network
+
+    detect = AsyncMock(return_value="192.168.90.2")
+    monkeypatch.setattr(network, "async_get_source_ip", detect)
+    assert await network.async_callback_host(None, {}) == "192.168.90.2"
+    assert await network.async_callback_host(None, {"local_host": ""}) == "192.168.90.2"
+    assert (
+        await network.async_callback_host(None, {"local_host": "192.168.90.3"})
+        == "192.168.90.3"
+    )
+    assert detect.await_count == 2
+    with pytest.raises(ValueError):
+        await network.async_callback_host(None, {"local_host": "127.0.0.1"})
+
+
+@pytest.mark.asyncio
+async def test_iq_local_starts_by_default_and_retries_after_listener_failure(
+    monkeypatch,
+):
+    coordinator = object.__new__(NomaIQDataUpdateCoordinator)
+    coordinator.entry = SimpleNamespace(options={})
+    coordinator.hass = None
+    coordinator.local = None
+    coordinator.transport = SimpleNamespace(local=None)
+    first = SimpleNamespace(start=AsyncMock(side_effect=OSError()), stop=AsyncMock())
+    second = SimpleNamespace(start=AsyncMock(), stop=AsyncMock())
+    factory = Mock(side_effect=[first, second])
+    monkeypatch.setattr(iq_local, "IQLocal", factory)
+    await coordinator.ensure_local()
+    first.stop.assert_awaited_once()
+    assert coordinator.local is None
+    await coordinator.ensure_local()
+    assert coordinator.local is second and coordinator.transport.local is second
+    await coordinator.ensure_local()
+    assert factory.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_iq_unacknowledged_write_succeeds_only_after_fresh_matching_lan_readback(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    local.snapshots = {snapshot.serial: snapshot}
+
+    def readback(names):
+        local.datapoint(snapshot.serial, Datapoint("power", 1, "integer"))
+
+    device = SimpleNamespace(
+        async_set_property=AsyncMock(side_effect=WriteUnacknowledgedError("test")),
+        request_properties=Mock(side_effect=readback),
+    )
+    local.devices[snapshot.serial] = device
+    await local.write(snapshot, [("power", 1)])
+    device.async_set_property.assert_awaited_once()
+    assert snapshot.value("power") == 1
+
+
+@pytest.mark.asyncio
+async def test_iq_ack_disabled_property_is_queued_once_and_confirmed_by_lan(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    snapshot = bulb()
+    snapshot.properties["power"]["ack_enabled"] = False
+    local.snapshots = {snapshot.serial: snapshot}
+
+    def readback(names):
+        local.datapoint(snapshot.serial, Datapoint("power", 1, "integer"))
+
+    device = SimpleNamespace(
+        set_property=Mock(),
+        async_set_property=AsyncMock(),
+        request_properties=Mock(side_effect=readback),
+    )
+    local.devices[snapshot.serial] = device
+    await local.write(snapshot, [("power", 1)])
+    device.set_property.assert_called_once_with("power", 1, "integer")
+    device.async_set_property.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_iq_cloud_snapshot_preserves_lan_values_and_refreshes_capabilities(
+    monkeypatch,
+):
+    local = local_account(monkeypatch)
+    previous = bulb()
+    local.snapshots = {previous.serial: previous}
+    local.datapoint(previous.serial, Datapoint("power", 1, "integer"))
+    local.connected = Mock(return_value=True)
+    fresh = bulb()
+    fresh.properties["power"]["read_only"] = True
+    await local.sync({fresh.serial: fresh}, {})
+    assert fresh.value("power") == 1
+    assert not fresh.writable("power")

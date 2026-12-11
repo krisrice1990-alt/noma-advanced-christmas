@@ -1,20 +1,27 @@
 # Local control
 
-NOMA Cloud has optional LAN transports for Advanced Christmas and Ayla-backed
-NOMA iQ products. Enable each family separately through the integration's
-**Configure → Local control** form.
+NOMA Cloud tries LAN control first by default for Advanced Christmas and
+Ayla-backed NOMA iQ products. It automatically detects Home Assistant's LAN
+callback address and uses cloud fallback when a local session is unavailable.
 
 This is experimental support based on app inspection and offline transport tests.
-Physical command operation has not been verified for either family. No live
-light commands were used during development.
+A live test through Jean's Home Assistant verified LAN on/off and brightness
+commands and device readbacks for one a19-edison bulb (Ramsey 2), then restored its
+starting power, brightness, and color-temperature values. The remaining catalogue
+and Advanced Christmas command paths retain offline validation. Visual confirmation
+of the emitted light and a vendor Internet outage test were not performed.
 
 ## Setup
 
-1. Enter Home Assistant's private LAN IPv4 address as the callback address.
-2. Enable local control for the desired family.
-3. For iQ, select a free callback TCP port. The default is 8081. Each iQ account
-   needs a distinct port.
-4. Save. Home Assistant reloads the integration with the selected transport settings.
+The default setup automatically enables local transport for each configured family.
+**Configure → Local control** provides advanced network overrides and per-family
+disable switches for troubleshooting. Leave the callback address blank for automatic
+selection through Home Assistant's network settings. Leave the iQ callback port at
+0 to allocate an available port automatically. Container installations with explicit
+port publishing can override this with a fixed published port.
+
+Listener startup failures retain cloud fallback and retry on the next account
+refresh. Saving network overrides reloads the integration.
 
 Advanced Christmas uses TCP 8080, which its app protocol fixes. All Christmas
 accounts share this listener and must use the same callback address. The integration
@@ -46,9 +53,10 @@ The app catalogue's cloud-only properties keep using the cloud path. Operations
 containing any such property use the cloud for the whole operation.
 
 Commands prefer a connected compatible LAN session. If a session is unavailable
-before a command starts, the existing cloud path is used. An uncertain local write
-acknowledgement raises an error and requests readback. It is never automatically
-repeated through the cloud. A successful socket send alone does not establish a
+before a command starts, the existing cloud path is used. For properties without write acknowledgements, a fresh matching LAN readback
+confirms the command. An unacknowledged write also requests fresh LAN readback.
+If that cannot confirm the value, the operation raises an error. It is never
+automatically repeated through the cloud. A successful socket send alone does not establish a
 physical state change.
 
 ## Cloud dependency and outages
@@ -74,8 +82,8 @@ routing, command fallback, and session cleanup. Firmware differences remain poss
 
 iQ LAN support depends on the particular device's reported LAN capability and
 firmware. The two Edison bulbs reported LAN support in a read-only cloud check.
-That observation does not establish physical command support or compatibility
-with every Ayla-backed catalogue model.
+The subsequent Ramsey 2 live LAN command/readback test covers one Edison bulb.
+Compatibility with every Ayla-backed catalogue model remains unverified.
 
 The excluded Tuya-backed lock and Smoke/CO models remain outside this integration.
 Grow-light spectrum selection and the other documented pending features retain

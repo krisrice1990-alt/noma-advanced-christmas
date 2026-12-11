@@ -30,12 +30,6 @@ async def setup_coordinator(hass, entry):
     from ..providers import first_refresh
 
     try:
-        if getattr(entry, "options", {}).get("iq_local"):
-            from .local import IQLocal
-
-            local = IQLocal(hass, entry, transport, coordinator.local_changed)
-            coordinator.local = transport.local = local
-            await local.start()
         await first_refresh(coordinator, entry)
     except (OSError, ValueError) as err:
         await coordinator.async_shutdown()

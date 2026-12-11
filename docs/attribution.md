@@ -34,4 +34,4 @@ The transport reuses NOMA Cloud's existing protocol codec and report parser.
 
 The iQ cloud-only LAN exclusions in iq/lan_cloud_properties.json come from the
 cloud_properties entries in app 6.9.1's supported_devices_info_prod.json. They
-contain model/property identifiers only. Physical LAN commands were not tested.
+contain model/property identifiers only. A subsequent live LAN command/readback test covered one a19-edison bulb.

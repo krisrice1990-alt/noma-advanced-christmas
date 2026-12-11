@@ -109,12 +109,12 @@
       },
       "local": {
         "title": "Local control",
-        "description": "Enable LAN transport for compatible devices. Enter Home Assistant's LAN IPv4 address. Christmas uses TCP 8080 and LAN broadcast. iQ uses the callback port below. Cloud sign-in is still required during startup.",
+        "description": "Local control is tried first automatically for both services, with cloud fallback. Leave the address blank and the iQ port at 0 for automatic detection. These settings provide manual network overrides. Cloud sign-in is still required during startup.",
         "data": {
           "christmas_local": "Advanced Christmas local control",
           "iq_local": "NOMA iQ local control",
-          "local_host": "Home Assistant LAN IPv4 address",
-          "iq_local_port": "iQ callback TCP port"
+          "local_host": "Home Assistant LAN IPv4 override (blank for automatic)",
+          "iq_local_port": "iQ callback TCP port (0 for automatic)"
         }
       }
     },

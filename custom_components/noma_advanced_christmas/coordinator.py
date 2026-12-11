@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import NomaApiError, NomaAuthError, NomaClient
@@ -51,15 +51,22 @@ class NomaCoordinator(DataUpdateCoordinator[dict[str, NomaDevice]]):
         try:
             devices = await self.client.async_refresh_devices()
             if (
-                getattr(self.entry, "options", {}).get("christmas_local")
+                self.entry.options.get("christmas_local", True)
                 and self.client.local is None
             ):
                 from .local import ChristmasLocal
+                from .local_network import async_callback_host
 
-                self.client.local = await ChristmasLocal.acquire(
-                    self.hass, self.entry.options["local_host"], self.client
-                )
-                self.local_task = asyncio.create_task(self.poll_local())
+                try:
+                    host = await async_callback_host(self.hass, self.entry.options)
+                    self.client.local = await ChristmasLocal.acquire(
+                        self.hass, host, self.client
+                    )
+                    self.local_task = asyncio.create_task(self.poll_local())
+                except OSError, ValueError, HomeAssistantError:
+                    _LOGGER.warning(
+                        "NOMA Christmas local listener unavailable; using cloud fallback and retrying"
+                    )
         except NomaAuthError as err:
             # Password no longer works: let HA start a reauth flow.
             raise ConfigEntryAuthFailed(str(err)) from err
