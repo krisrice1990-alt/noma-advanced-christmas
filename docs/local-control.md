@@ -42,8 +42,13 @@ For Advanced Christmas, established LAN connections receive the existing binary
 commands, with the same hub child-address wrapper used by MQTT. Incoming LAN
 reports update entity state. Connected devices receive read-only status requests
 every 30 seconds, and hubs receive read-only child online-list requests.
-The existing cloud-reported Hub Online sensor continues to describe the cloud
-online list.
+Each hub has two diagnostic connectivity sensors. The existing Online sensor
+retains its entity ID and describes the cloud online list. Local Online independently
+reports the established LAN TCP session, including during cloud-free cached startup.
+Local Online is off when the listener is running without a hub session, and
+unavailable when local monitoring is disabled, the listener is stopped, or the hub
+has been removed. A silent session times out after 90 seconds. These signals
+describe their respective connections and do not establish child-light availability.
 
 For iQ, the authenticated cloud API supplies per-device LAN keys. Home Assistant
 stores them in its private integration storage. The callback listener validates
@@ -81,9 +86,9 @@ cache data, changed LAN addresses, and replacement/revoked iQ LAN keys can requi
 of newly added devices may wait for the next metadata refresh. Cache data belongs
 to the selected account and is rejected after an account identity change.
 
-During cached Christmas startup the existing cloud-reported Hub Online sensor
-remains unavailable until a cloud session is established. It does not initiate
-cloud sign-in solely to populate that diagnostic sensor.
+During cached Christmas startup Local Online reports the LAN session. The existing
+cloud-reported Online sensor remains unavailable until a cloud session is established.
+It does not initiate cloud sign-in solely to populate that diagnostic sensor.
 
 After discovery, established local connections can continue through a temporary
 cloud request failure. State and availability follow live local connections.

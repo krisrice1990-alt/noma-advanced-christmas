@@ -36,6 +36,7 @@ async def _async_setup_christmas(hass, entry, async_add_entities):
             if device.is_hub and device.key not in seen:
                 seen.add(device.key)
                 entities.append(NomaHubOnline(coordinator, device, presence))
+                entities.append(NomaHubLocalOnline(coordinator, device))
         if entities:
             async_add_entities(entities)
 
@@ -93,4 +94,48 @@ class NomaHubOnline(CoordinatorEntity, BinarySensorEntity):
             "cloud_connected": self._device_coordinator.client.mqtt_connected,
             "online_status_interval_seconds": ONLINE_STATUS_INTERVAL,
             "device_refresh_interval_seconds": DEFAULT_POLL_INTERVAL,
+        }
+
+
+class NomaHubLocalOnline(CoordinatorEntity, BinarySensorEntity):
+    """Hub LAN session status, independent of cloud polling and credentials."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Local Online"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, device):
+        super().__init__(coordinator, context=device.key)
+        self._key = device.key
+        self._attr_unique_id = f"{device.key}_local_online"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device.key)},
+            name=device.name or "NOMA Hub",
+            manufacturer="Gemmy",
+            model="NOMA Advanced Smart 2.0 Hub",
+        )
+
+    @property
+    def available(self):
+        local = getattr(self.coordinator.client, "local", None)
+        return bool(
+            self._key in (self.coordinator.data or {})
+            and local is not None
+            and local.server is not None
+            and local.server.is_serving()
+        )
+
+    @property
+    def is_on(self):
+        if not self.available:
+            return None
+        return self.coordinator.client.local.connected(self._key)
+
+    @property
+    def extra_state_attributes(self):
+        return {
+            "status_source": "NOMA local TCP connection",
+            "connection_timeout_seconds": 90,
+            "status_refresh_interval_seconds": 30,
         }

@@ -5,6 +5,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.helpers.entity import EntityCategory
 from custom_components.noma_advanced_christmas.binary_sensor import (
     NomaHubOnline,
+    NomaHubLocalOnline,
     _async_setup_christmas,
 )
 from custom_components.noma_advanced_christmas.protocol import NomaDevice
@@ -85,12 +86,12 @@ async def test_hubs_only_and_late_discovery_without_duplicates(monkeypatch):
     hass = SimpleNamespace(data={DOMAIN: {"entry": c}})
     add = Mock()
     await _async_setup_christmas(hass, entry, add)
-    assert len(add.call_args.args[0]) == 1
+    assert len(add.call_args.args[0]) == 2
     listeners[0]()
     assert add.call_count == 1
     c.data["another"] = NomaDevice(mac="000000000003", is_hub=True, online=False)
     listeners[0]()
-    assert add.call_count == 2 and len(add.call_args.args[0]) == 1
+    assert add.call_count == 2 and len(add.call_args.args[0]) == 2
     entry.async_on_unload.assert_called_once()
     factory.assert_called_once()
     c.hub_presence.async_refresh.assert_awaited_once()
@@ -165,3 +166,42 @@ async def test_parent_unload_shuts_down_presence_poller(tmp_path):
     await c.async_shutdown()
     c.hub_presence.async_shutdown.assert_awaited_once()
     await hass.async_stop()
+
+
+def test_local_sensor_is_independent_of_cloud_and_stable_on_same_hub():
+    c, hub, cloud = setup()
+    c.client.mqtt_connected = False
+    c.hub_presence.last_update_success = False
+    c.last_update_success = False
+    local = SimpleNamespace(
+        server=SimpleNamespace(is_serving=Mock(return_value=True)),
+        connected=Mock(return_value=True),
+    )
+    c.client.local = local
+    sensor = NomaHubLocalOnline(c, hub)
+    assert sensor.unique_id == hub.key + "_local_online"
+    assert sensor.device_info["identifiers"] == {(DOMAIN, hub.key)}
+    assert sensor.device_class == BinarySensorDeviceClass.CONNECTIVITY
+    assert sensor.entity_category == EntityCategory.DIAGNOSTIC
+    assert sensor.available and sensor.is_on
+    assert not cloud.available
+    local.connected.return_value = False
+    assert sensor.available and sensor.is_on is False
+    local.server.is_serving.return_value = False
+    assert not sensor.available and sensor.is_on is None
+    local.server.is_serving.return_value = True
+    c.data = {}
+    assert not sensor.available and sensor.is_on is None
+
+
+def test_cloud_sensor_does_not_follow_local_connection():
+    c, hub, cloud = setup()
+    c.client.local = SimpleNamespace(
+        server=SimpleNamespace(is_serving=lambda: True),
+        connected=lambda key: True,
+    )
+    c.hub_presence.data = set()
+    assert cloud.available and cloud.is_on is False
+    assert NomaHubLocalOnline(c, hub).is_on is True
+    c.client.local = None
+    assert not NomaHubLocalOnline(c, hub).available
