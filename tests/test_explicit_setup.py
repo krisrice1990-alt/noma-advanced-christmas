@@ -200,7 +200,11 @@ async def test_backend_factories_receive_their_own_credentials(monkeypatch):
             "iq_password": "iq-secret",
         }
     )
-    c = SimpleNamespace(async_config_entry_first_refresh=AsyncMock())
+    c = SimpleNamespace(
+        async_config_entry_first_refresh=AsyncMock(),
+        async_restore_local=AsyncMock(return_value=False),
+        async_shutdown=AsyncMock(),
+    )
     client = SimpleNamespace(async_start_mqtt=AsyncMock())
     christmas_client = Mock(return_value=client)
     iq_transport = SimpleNamespace(authenticate=AsyncMock())

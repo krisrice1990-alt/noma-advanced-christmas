@@ -33,6 +33,19 @@ class NomaEntity(CoordinatorEntity):
             super().available and d is not None and d.online and d.has(*self.required)
         )
 
+    @property
+    def extra_state_attributes(self):
+        transport = getattr(self.coordinator, "transport", None)
+        local = getattr(transport, "local", None)
+        return {
+            "connection_type": "local"
+            if local and local.connected(self.serial)
+            else "cloud",
+            "last_command_transport": getattr(
+                transport, "last_write_transport", {}
+            ).get(self.serial),
+        }
+
     def value(self, prop, default=None):
         d = self.device
         return d.value(prop, default) if d else default

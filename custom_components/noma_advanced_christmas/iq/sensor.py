@@ -1,5 +1,7 @@
 """Curated app-derived property entities; unsupported controls stay hidden."""
 
+import math
+
 from .entity import NomaProperty
 from .profiles import extra_controls
 from .discovery import setup_entities
@@ -15,7 +17,12 @@ class NomaSensor(NomaProperty, SensorEntity):
 
     @property
     def native_value(self):
-        return self.value(self.spec.prop)
+        value = self.value(self.spec.prop)
+        if self.spec.prop == "wifi_rssi" and (
+            type(value) not in (int, float) or not math.isfinite(value)
+        ):
+            return None
+        return value
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

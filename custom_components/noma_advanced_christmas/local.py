@@ -1,0 +1,242 @@
+"""Advanced Christmas LAN transport, matching the Android socket path.
+
+One shared TCP listener accepts only endpoints already discovered in a configured
+account. Discovery advertises HA's IPv4 address in the app's byte order.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import socket
+
+from .protocol import normalize_mac, parse_message, verify_frame
+
+_DATA_KEY = "noma_christmas_lan"
+
+
+def message_length(data):
+    """Return a complete report length, or zero until more bytes arrive."""
+    if not data:
+        return 0
+    if data[0] == 0xD5:
+        return data[1] + 3 if len(data) >= 2 else 0
+    if data.startswith(b"Bdata"):
+        return 11 + data[12] + 3 if len(data) >= 13 else 0
+    if data.startswith(b"ble"):
+        return 4 + data[3] * 7 if len(data) >= 4 else 0
+    for prefix, length in (
+        (b"mac", 16),
+        (b"Bswitch", 14),
+        (b"Bbright", 14),
+        (b"Btheme", 13),
+        (b"Bcolor", 15),
+        (b"switch", 7),
+        (b"bright", 7),
+        (b"mode", 5),
+        (b"color", 8),
+    ):
+        if data.startswith(prefix):
+            return length
+    return 0
+
+
+class ChristmasLocal:
+    """Shared LAN listener with per-account device ownership."""
+
+    def __init__(self, host):
+        self.host = host
+        self.clients = set()
+        self.connections = {}
+        self.online = {}
+        self.server = None
+        self.discovery = None
+        self.tasks = set()
+
+    @classmethod
+    async def acquire(cls, hass, host, client):
+        lock = hass.data.setdefault(_DATA_KEY + "_lock", asyncio.Lock())
+        async with lock:
+            local = hass.data.get(_DATA_KEY)
+            if local is not None and local.host != host:
+                raise ValueError(
+                    "Christmas accounts must use the same LAN callback address"
+                )
+            if local is None:
+                local = cls(host)
+                try:
+                    local.server = await asyncio.start_server(
+                        local.accept, host, 8080, limit=4096
+                    )
+                    local.discovery = asyncio.create_task(local.advertise())
+                except BaseException:
+                    await local.close()
+                    raise
+                hass.data[_DATA_KEY] = local
+            local.clients.add(client)
+            return local
+
+    def owners(self, endpoint):
+        return [
+            client
+            for client in self.clients
+            if endpoint in {normalize_mac(mac) for mac in client._endpoint_macs()}
+        ]
+
+    def connected(self, endpoint):
+        writer = self.connections.get(normalize_mac(endpoint))
+        return writer is not None and not writer.is_closing()
+
+    def send(self, endpoint, payload):
+        writer = self.connections.get(normalize_mac(endpoint))
+        if writer is None or writer.is_closing():
+            return False
+        # Queue exactly once. A later socket error must not duplicate a command.
+        writer.write(payload)
+        return True
+
+    async def advertise(self):
+        address = ipaddress.IPv4Address(self.host).packed
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.bind((self.host, 0))
+            sock.setblocking(False)
+            loop = asyncio.get_running_loop()
+            while True:
+                await loop.sock_sendto(sock, address, ("255.255.255.255", 5987))
+                await asyncio.sleep(3)
+        finally:
+            sock.close()
+
+    def notify(self, endpoint):
+        for client in self.owners(endpoint):
+            if client._state_callback:
+                client._state_callback()
+
+    async def accept(self, reader, writer):
+        task = asyncio.current_task()
+        self.tasks.add(task)
+        endpoint = None
+        try:
+            # The app's identity query is read-only. Some endpoints wait for it.
+            writer.write(b"mac?")
+            await writer.drain()
+            # The app identifies endpoints by ASCII MAC at offsets 3..14.
+            hello = await asyncio.wait_for(reader.readexactly(16), 10)
+            endpoint = normalize_mac(hello[3:15].decode("ascii"))
+            if len(endpoint) != 12 or not all(
+                c in "0123456789ABCDEF" for c in endpoint
+            ):
+                return
+            if hello[15] not in (0x61, 0xFF) or not self.owners(endpoint):
+                return
+            # Later hub firmware appends flags to the 16-byte identity.
+            # Those optional bytes are skipped by the report stream parser.
+            previous = self.connections.get(endpoint)
+            self.connections[endpoint] = writer
+            self.online[endpoint] = {}
+            if previous:
+                previous.close()
+            self.notify(endpoint)
+            if hello[15] == 0xFF:
+                writer.write(b"ble?")
+                await writer.drain()
+            buffer = bytearray()
+            while True:
+                chunk = await asyncio.wait_for(reader.read(1024), 90)
+                if not chunk:
+                    break
+                buffer.extend(chunk)
+                while buffer:
+                    length = message_length(buffer)
+                    if length == 0:
+                        # Retain partial known prefixes, discard unsupported noise.
+                        prefixes = (
+                            b"Bdata",
+                            b"mac",
+                            b"ble",
+                            b"Bswitch",
+                            b"Bbright",
+                            b"Btheme",
+                            b"Bcolor",
+                            b"switch",
+                            b"bright",
+                            b"mode",
+                            b"color",
+                        )
+                        if (
+                            buffer[0] == 0xD5
+                            and len(buffer) < 2
+                            or buffer.startswith(b"Bdata")
+                            and len(buffer) < 13
+                            or any(prefix.startswith(buffer) for prefix in prefixes)
+                        ):
+                            break
+                        del buffer[0]
+                        continue
+                    if length < 6 and buffer[0] == 0xD5:
+                        del buffer[0]
+                        continue
+                    if length > 4096:
+                        return
+                    if len(buffer) < length:
+                        break
+                    report = bytes(buffer[:length])
+                    del buffer[:length]
+                    frame = report[11:] if report.startswith(b"Bdata") else report
+                    if frame.startswith(b"\xd5") and not verify_frame(frame):
+                        continue
+                    updates = parse_message(endpoint, report)
+                    for update in updates:
+                        self.online[endpoint][update.mac_key] = update.updates.get(
+                            "online", True
+                        )
+                    for client in self.owners(endpoint):
+                        for update in updates:
+                            if "online" not in update.updates:
+                                update.updates["online"] = True
+                        client._apply_updates(updates)
+                if len(buffer) > 4096:
+                    return
+        except OSError, TimeoutError, UnicodeError, asyncio.IncompleteReadError:
+            pass
+        finally:
+            if endpoint and self.connections.get(endpoint) is writer:
+                self.connections.pop(endpoint, None)
+                self.online.pop(endpoint, None)
+                self.notify(endpoint)
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+            self.tasks.discard(task)
+
+    async def release(self, hass, client):
+        lock = hass.data.setdefault(_DATA_KEY + "_lock", asyncio.Lock())
+        async with lock:
+            self.clients.discard(client)
+            for endpoint, writer in list(self.connections.items()):
+                if not self.owners(endpoint):
+                    self.connections.pop(endpoint, None)
+                    self.online.pop(endpoint, None)
+                    writer.close()
+            if not self.clients:
+                hass.data.pop(_DATA_KEY, None)
+                await self.close()
+
+    async def close(self):
+        if self.server:
+            self.server.close()
+            await self.server.wait_closed()
+        if self.discovery:
+            self.discovery.cancel()
+            await asyncio.gather(self.discovery, return_exceptions=True)
+        for writer in self.connections.values():
+            writer.close()
+        for task in list(self.tasks):
+            task.cancel()
+        await asyncio.gather(*list(self.tasks), return_exceptions=True)
+        self.connections.clear()
+        self.online.clear()

@@ -50,6 +50,15 @@ def extra_controls(d: DeviceState) -> list[Control]:
         if d.has(prop) and (not spec.writable or d.writable(prop)):
             controls.append(spec)
 
+    add(
+        "sensor",
+        "wifi_rssi",
+        "Wi-Fi signal strength",
+        device_class="signal_strength",
+        unit="dBm",
+        diagnostic=True,
+    )
+
     if d.model == "rgbic":
         add("switch", "pause", "Pause animation")
     if d.model in POWER_MODELS:

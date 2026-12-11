@@ -555,6 +555,7 @@ class NomaClient:
         self._mqtt: Optional[NomaMqttClient] = None
         self._cred_task: Optional[asyncio.Task] = None
         self._mqtt_needs_connect = True
+        self.local = None
 
     # -- wiring -------------------------------------------------------------
 
@@ -566,6 +567,18 @@ class NomaClient:
     @property
     def mqtt_connected(self) -> bool:
         return bool(self._mqtt and self._mqtt.connected)
+
+    def device_available(self, device):
+        endpoint = normalize_mac(device.endpoint_mac)
+        local = bool(
+            self.local
+            and self.local.connected(endpoint)
+            and (
+                not device.hub_mac
+                or self.local.online.get(endpoint, {}).get(device.key, False)
+            )
+        )
+        return local or bool(device.online and self.mqtt_connected)
 
     # -- device list ----------------------------------------------------------
 
@@ -680,8 +693,6 @@ class NomaClient:
     # -- commands ------------------------------------------------------------
 
     def _send(self, device: NomaDevice, frame: bytes) -> None:
-        if self._mqtt is None:
-            raise NomaApiError("NOMA MQTT is not started; command was not sent")
         if device.hub_mac:
             hub = self.devices.get(normalize_mac(device.hub_mac))
             endpoint = hub.mac if hub is not None else device.hub_mac
@@ -695,11 +706,15 @@ class NomaClient:
             normalize_mac(endpoint),
             payload.hex(),
         )
+        if self.local and self.local.send(endpoint, payload):
+            return
+        if self._mqtt is None:
+            raise NomaApiError("NOMA MQTT is not started; command was not sent")
         self._mqtt.publish(endpoint, payload)
 
     def request_all_status(self) -> None:
         """Send a read-status frame to every controllable device."""
-        if not self.mqtt_connected:
+        if not self.mqtt_connected and self.local is None:
             return
         for device in self.devices.values():
             if device.is_hub:

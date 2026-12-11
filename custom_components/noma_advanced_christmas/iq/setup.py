@@ -20,14 +20,26 @@ async def setup_coordinator(hass, entry):
 
     email, password = credentials(entry.data, IQ)
     transport = make_transport(hass, email, password)
-    try:
-        await transport.authenticate()
-    except NomaAuthError as err:
-        raise ConfigEntryAuthFailed(str(err)) from err
-    except NomaError as err:
-        raise ConfigEntryNotReady(str(err)) from err
     coordinator = NomaIQDataUpdateCoordinator(hass, entry, transport)
     from ..providers import first_refresh
 
-    await first_refresh(coordinator, entry)
+    try:
+        if await coordinator.async_restore_local():
+            return coordinator
+        await transport.authenticate()
+        await first_refresh(coordinator, entry)
+    except NomaAuthError as err:
+        await coordinator.async_shutdown()
+        raise ConfigEntryAuthFailed(str(err)) from err
+    except NomaError as err:
+        await coordinator.async_shutdown()
+        raise ConfigEntryNotReady(str(err)) from err
+    except (OSError, ValueError) as err:
+        await coordinator.async_shutdown()
+        raise ConfigEntryNotReady(
+            "NOMA iQ LAN listener could not start; check its address and port"
+        ) from err
+    except BaseException:
+        await coordinator.async_shutdown()
+        raise
     return coordinator

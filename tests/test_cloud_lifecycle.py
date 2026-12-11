@@ -11,7 +11,9 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 def setup(monkeypatch):
     transport = SimpleNamespace(authenticate=AsyncMock(), write=AsyncMock())
     coordinator = SimpleNamespace(
-        async_config_entry_first_refresh=AsyncMock(), async_shutdown=AsyncMock()
+        async_config_entry_first_refresh=AsyncMock(),
+        async_restore_local=AsyncMock(return_value=False),
+        async_shutdown=AsyncMock(),
     )
     hass = SimpleNamespace(
         data={},
