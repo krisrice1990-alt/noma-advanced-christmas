@@ -3,8 +3,8 @@
 <img src="custom_components/noma_connect/brand/logo.png" alt="NOMA Connect" width="520">
 
 [![Marketplace Custom](https://img.shields.io/badge/MARKETPLACE-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/integrations/marketplace/)
-[![Latest release](https://img.shields.io/github/v/release/krisrice1990-alt/noma-cloud?include_prereleases&style=for-the-badge&logo=github&logoColor=white&label=RELEASE&labelColor=555555&color=22C55E)](https://github.com/krisrice1990-alt/noma-cloud/releases)
-[![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/noma-cloud/total?style=for-the-badge&logo=github&logoColor=white&label=DOWNLOADS&labelColor=555555&color=8A2BE2)](https://github.com/krisrice1990-alt/noma-cloud/releases)
+[![Latest release](https://img.shields.io/github/v/release/krisrice1990-alt/noma-connect?include_prereleases&style=for-the-badge&logo=github&logoColor=white&label=RELEASE&labelColor=555555&color=22C55E)](https://github.com/krisrice1990-alt/noma-connect/releases)
+[![Downloads](https://img.shields.io/github/downloads/krisrice1990-alt/noma-connect/total?style=for-the-badge&logo=github&logoColor=white&label=DOWNLOADS&labelColor=555555&color=8A2BE2)](https://github.com/krisrice1990-alt/noma-connect/releases)
 
 </div>
 
@@ -64,11 +64,11 @@ automations are not implemented.
 
 ### Marketplace
 
-[![Open your Home Assistant instance and add this repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=krisrice1990-alt&repository=noma-cloud&category=integration)
+[![Open your Home Assistant instance and add this repository to the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=krisrice1990-alt&repository=noma-connect&category=integration)
 
 1. Open **Settings > Marketplace** in Home Assistant.
 2. Select **Add from link** and enter
-   `https://github.com/krisrice1990-alt/noma-cloud`.
+   `https://github.com/krisrice1990-alt/noma-connect`.
 3. Select **Add**. If a content type is requested, choose **Integration**.
 4. Open **NOMA Connect** and select **Install**. Connect GitHub if the Marketplace
    requests it for this custom repository.
@@ -88,7 +88,7 @@ The Marketplace will then offer prereleases for NOMA Connect.
 
 ### Manual
 
-Download **noma-connect.zip** from [Releases](https://github.com/krisrice1990-alt/noma-cloud/releases).
+Download **noma-connect.zip** from [Releases](https://github.com/krisrice1990-alt/noma-connect/releases).
 Extract its contents into:
 
 ```text
@@ -164,7 +164,7 @@ properties, and not every function in the official app is implemented.
 
 ## Credits And Attribution
 
-NOMA Connect builds on [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-cloud/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
+NOMA Connect builds on [the original NOMA Advanced Christmas integration](https://github.com/krisrice1990-alt/noma-connect/tree/d2c9097) and the NOMA iQ work shared by the community. Thanks to the original authors and contributors for making their implementations available.
 
 | Project / contributor | Contribution or reference used |
 | --- | --- |
@@ -188,7 +188,7 @@ source code and APKs are not distributed in this repository.
 
 ## Support
 
-[Report an issue](https://github.com/krisrice1990-alt/noma-cloud/issues) with your
+[Report an issue](https://github.com/krisrice1990-alt/noma-connect/issues) with your
 Home Assistant version, product line, device model and steps to reproduce the
 problem. Never include passwords, tokens or account credentials.
 
@@ -203,5 +203,4 @@ Canadian Tire or Gemmy.
 The integration domain and manual-install folder are now noma_connect. This is a
 full rename from the previous noma_advanced_christmas domain. Existing test
 installations require a one-time configuration/entity migration before installing
-the renamed build. Repository links continue to use the current noma-cloud URL
-until the repository owner renames it.
+the renamed build. 
