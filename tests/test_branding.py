@@ -2,12 +2,11 @@
 
 from pathlib import Path
 import struct
+import base64
+import xml.etree.ElementTree as ET
 import unittest
 
-BRAND = (
-    Path(__file__).resolve().parents[1]
-    / "custom_components/noma_connect/brand"
-)
+BRAND = Path(__file__).resolve().parents[1] / "custom_components/noma_connect/brand"
 
 
 def dimensions(name):
@@ -35,3 +34,18 @@ class BrandingTests(unittest.TestCase):
         self.assertEqual(dimensions("logo@2x.png"), (width * 2, height * 2))
         self.assertEqual(dimensions("dark_logo.png"), (width, height))
         self.assertEqual(dimensions("dark_logo@2x.png"), (width * 2, height * 2))
+
+    def test_svg_assets_embed_the_approved_clean_wordmark_directly(self):
+        source = (BRAND / "noma-wordmark.png").read_bytes()
+        self.assertEqual(dimensions("noma-wordmark.png"), (535, 105))
+        for name in ("logo.svg", "icon.svg"):
+            with self.subTest(name=name):
+                root = ET.fromstring((BRAND / name).read_text())
+                self.assertFalse(
+                    list(root.iter("{http://www.w3.org/2000/svg}clipPath"))
+                )
+                artwork = next(root.iter("{http://www.w3.org/2000/svg}image"))
+                encoded = artwork.attrib["{http://www.w3.org/1999/xlink}href"].split(
+                    ",", 1
+                )[1]
+                self.assertEqual(base64.b64decode(encoded), source)
