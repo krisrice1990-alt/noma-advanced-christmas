@@ -118,3 +118,15 @@ their existing scope.
 The iQ transport uses [aioayla-lan](https://github.com/Dr-Blank/aioayla-lan),
 version 0.2.5, under Apache-2.0. That library describes itself as pre-alpha and
 reports its own hardware testing against FGLair air conditioners.
+
+## Wi-Fi signal measurements
+
+iQ devices reporting wifi_rssi expose a diagnostic Wi-Fi signal strength sensor in
+dBm. It uses the device's reported value and follows the same local-first property
+updates as its other entities. Both Edison bulbs reported this property in live
+read-only checks.
+
+The Christmas hub's inspected cloud metadata and app protocol do not establish a
+Wi-Fi association flag or an RSSI query. Its Local Online sensor continues to
+describe the Home Assistant-to-hub TCP connection. Wi-Fi association and RSSI
+sensors for that hub require additional protocol evidence.
