@@ -20,7 +20,7 @@
           "password": "Password"
         },
         "description": "Enter your current app password to reconnect.",
-        "title": "NOMA Cloud"
+        "title": "NOMA Connect"
       },
       "credentials": {
         "title": "NOMA account login",
@@ -31,7 +31,7 @@
         }
       },
       "user": {
-        "title": "NOMA Cloud",
+        "title": "NOMA Connect",
         "description": "Which NOMA services do you want to connect?",
         "menu_options": {
           "christmas": "Advanced Christmas only",
@@ -98,7 +98,7 @@
         }
       },
       "init": {
-        "title": "Configure NOMA Cloud",
+        "title": "Configure NOMA Connect",
         "description": "Which NOMA services do you want to connect?",
         "menu_options": {
           "christmas": "Advanced Christmas only",

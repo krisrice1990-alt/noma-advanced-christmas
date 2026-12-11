@@ -13,14 +13,14 @@ def is_iq(entry):
 
 
 def christmas_coordinator(hass, entry):
-    runtime = hass.data["noma_advanced_christmas"][entry.entry_id]
+    runtime = hass.data["noma_connect"][entry.entry_id]
     return (
         runtime.coordinators[CHRISTMAS] if hasattr(runtime, "coordinators") else runtime
     )
 
 
 async def setup_platform(hass, entry, add_entities, platform, christmas_setup=None):
-    runtime = hass.data["noma_advanced_christmas"][entry.entry_id]
+    runtime = hass.data["noma_connect"][entry.entry_id]
 
     async def setup_iq():
         module = import_module(f"{__package__}.iq.{platform}")

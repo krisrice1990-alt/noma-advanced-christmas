@@ -1,6 +1,6 @@
 # Local control
 
-NOMA Cloud tries LAN control first by default for Advanced Christmas and
+NOMA Connect tries LAN control first by default for Advanced Christmas and
 Ayla-backed NOMA iQ products. It automatically detects Home Assistant's LAN
 callback address and uses cloud fallback when a local session is unavailable.
 

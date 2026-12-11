@@ -7,7 +7,7 @@ The integration talks to the exact same cloud services the app uses.
 
 from __future__ import annotations
 
-DOMAIN = "noma_advanced_christmas"
+DOMAIN = "noma_connect"
 VERSION = "0.2.0"
 
 CONF_EMAIL = "email"

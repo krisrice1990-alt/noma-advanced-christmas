@@ -24,13 +24,13 @@ The decompilation is incomplete in some methods; uncertain protocol behavior is 
 
 Runtime dependency [Dr-Blank/aioayla-lan](https://github.com/Dr-Blank/aioayla-lan),
 version 0.2.5 (Apache-2.0), supplies Ayla LAN registration, encrypted sessions,
-callback routing, and acknowledgement handling. NOMA Cloud integrates its public
+callback routing, and acknowledgement handling. NOMA Connect integrates its public
 API without vendoring library source.
 
 The Advanced Christmas LAN listener follows the socket and routing logic observed
 in Android app 4.2.2, specifically MyApp's TCP listener, IPv4 UDP advertisement,
 identity queries, local-first routing in p0/r0, and existing sendB frame wrapper.
-The transport reuses NOMA Cloud's existing protocol codec and report parser.
+The transport reuses NOMA Connect's existing protocol codec and report parser.
 
 The iQ cloud-only LAN exclusions in iq/lan_cloud_properties.json come from the
 cloud_properties entries in app 6.9.1's supported_devices_info_prod.json. They

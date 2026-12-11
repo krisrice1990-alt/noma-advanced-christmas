@@ -10,7 +10,7 @@ sys.path.insert(
     0,
     str(
         Path(__file__).resolve().parents[1]
-        / "custom_components/noma_advanced_christmas"
+        / "custom_components/noma_connect"
     ),
 )
 from api import NomaClient, NomaApiError

@@ -3,13 +3,13 @@ from unittest.mock import Mock, AsyncMock
 import pytest
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.helpers.entity import EntityCategory
-from custom_components.noma_advanced_christmas.binary_sensor import (
+from custom_components.noma_connect.binary_sensor import (
     NomaHubOnline,
     NomaHubLocalOnline,
     _async_setup_christmas,
 )
-from custom_components.noma_advanced_christmas.protocol import NomaDevice
-from custom_components.noma_advanced_christmas.const import DOMAIN
+from custom_components.noma_connect.protocol import NomaDevice
+from custom_components.noma_connect.const import DOMAIN
 
 
 def setup():
@@ -76,7 +76,7 @@ async def test_hubs_only_and_late_discovery_without_duplicates(monkeypatch):
     c, hub, e = setup()
     factory = Mock(return_value=c.hub_presence)
     monkeypatch.setattr(
-        "custom_components.noma_advanced_christmas.binary_sensor.NomaHubPresenceCoordinator",
+        "custom_components.noma_connect.binary_sensor.NomaHubPresenceCoordinator",
         factory,
     )
     listeners = []
@@ -100,7 +100,7 @@ async def test_hubs_only_and_late_discovery_without_duplicates(monkeypatch):
 @pytest.mark.asyncio
 async def test_online_list_coordinator_matches_app_normal_interval(tmp_path):
     from homeassistant.core import HomeAssistant
-    from custom_components.noma_advanced_christmas.coordinator import (
+    from custom_components.noma_connect.coordinator import (
         NomaHubPresenceCoordinator,
     )
 
@@ -121,7 +121,7 @@ async def test_online_list_coordinator_matches_app_normal_interval(tmp_path):
     "body", [None, {}, {"devices": None}, {"devices": [{}]}, {"devices": [""]}]
 )
 async def test_malformed_online_list_is_not_misreported_as_all_offline(body):
-    from custom_components.noma_advanced_christmas.api import (
+    from custom_components.noma_connect.api import (
         NomaRestClient,
         NomaApiError,
     )
@@ -134,7 +134,7 @@ async def test_malformed_online_list_is_not_misreported_as_all_offline(body):
 
 @pytest.mark.asyncio
 async def test_empty_successful_list_really_means_no_devices_online():
-    from custom_components.noma_advanced_christmas.api import NomaRestClient
+    from custom_components.noma_connect.api import NomaRestClient
 
     rest = NomaRestClient(None, "test@example.invalid", "unused")
     rest._async_get = AsyncMock(return_value={"devices": []})
@@ -143,7 +143,7 @@ async def test_empty_successful_list_really_means_no_devices_online():
 
 @pytest.mark.asyncio
 async def test_malformed_online_address_is_unknown_not_offline():
-    from custom_components.noma_advanced_christmas.api import (
+    from custom_components.noma_connect.api import (
         NomaRestClient,
         NomaApiError,
     )
@@ -157,7 +157,7 @@ async def test_malformed_online_address_is_unknown_not_offline():
 @pytest.mark.asyncio
 async def test_parent_unload_shuts_down_presence_poller(tmp_path):
     from homeassistant.core import HomeAssistant
-    from custom_components.noma_advanced_christmas.coordinator import NomaCoordinator
+    from custom_components.noma_connect.coordinator import NomaCoordinator
 
     hass = HomeAssistant(str(tmp_path))
     client = SimpleNamespace(set_state_callback=Mock())

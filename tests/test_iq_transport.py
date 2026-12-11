@@ -2,12 +2,12 @@ import asyncio
 from copy import deepcopy
 from unittest.mock import AsyncMock
 import pytest
-from custom_components.noma_advanced_christmas.iq.api import (
+from custom_components.noma_connect.iq.api import (
     AylaTransport,
     NomaError,
     NomaAuthError,
 )
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
+from custom_components.noma_connect.iq.model import DeviceState
 
 
 class Response:

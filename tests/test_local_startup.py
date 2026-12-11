@@ -6,18 +6,18 @@ from unittest.mock import AsyncMock, Mock
 import time
 
 import pytest
-from custom_components.noma_advanced_christmas import local_cache
-from custom_components.noma_advanced_christmas.providers import IQ, CHRISTMAS
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
-from custom_components.noma_advanced_christmas.iq.coordinator import (
+from custom_components.noma_connect import local_cache
+from custom_components.noma_connect.providers import IQ, CHRISTMAS
+from custom_components.noma_connect.iq.model import DeviceState
+from custom_components.noma_connect.iq.coordinator import (
     NomaIQDataUpdateCoordinator,
 )
-from custom_components.noma_advanced_christmas.coordinator import (
+from custom_components.noma_connect.coordinator import (
     NomaCoordinator,
     NomaHubPresenceCoordinator,
 )
-from custom_components.noma_advanced_christmas.api import NomaClient
-from custom_components.noma_advanced_christmas.protocol import NomaDevice
+from custom_components.noma_connect.api import NomaClient
+from custom_components.noma_connect.protocol import NomaDevice
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
@@ -91,7 +91,7 @@ async def test_iq_restores_capabilities_and_known_keys_without_cloud(monkeypatch
 
 @pytest.mark.asyncio
 async def test_iq_normal_setup_returns_cached_coordinator_before_sign_in(monkeypatch):
-    from custom_components.noma_advanced_christmas.iq import setup
+    from custom_components.noma_connect.iq import setup
 
     transport = SimpleNamespace(authenticate=AsyncMock())
     coordinator = SimpleNamespace(async_restore_local=AsyncMock(return_value=True))
@@ -103,7 +103,7 @@ async def test_iq_normal_setup_returns_cached_coordinator_before_sign_in(monkeyp
 
 @pytest.mark.asyncio
 async def test_christmas_normal_setup_avoids_cloud_and_mqtt_on_cache_hit(monkeypatch):
-    import custom_components.noma_advanced_christmas as integration
+    import custom_components.noma_connect as integration
 
     client = SimpleNamespace(async_start_mqtt=AsyncMock())
     c = SimpleNamespace(async_restore_local=AsyncMock(return_value=True))

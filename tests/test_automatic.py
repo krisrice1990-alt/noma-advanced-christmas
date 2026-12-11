@@ -2,16 +2,16 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import pytest
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from custom_components.noma_advanced_christmas.automatic import AutomaticAccount
-from custom_components.noma_advanced_christmas.providers import (
+from custom_components.noma_connect.automatic import AutomaticAccount
+from custom_components.noma_connect.providers import (
     CHRISTMAS,
     IQ,
     setup_platform,
 )
-from custom_components.noma_advanced_christmas import config_flow as flows
-from custom_components.noma_advanced_christmas import diagnostics
-from custom_components.noma_advanced_christmas.const import DOMAIN
-from custom_components.noma_advanced_christmas.api import NomaAuthError, NomaApiError
+from custom_components.noma_connect import config_flow as flows
+from custom_components.noma_connect import diagnostics
+from custom_components.noma_connect.const import DOMAIN
+from custom_components.noma_connect.api import NomaAuthError, NomaApiError
 
 
 def coordinator():
@@ -83,7 +83,7 @@ async def test_partial_outage_recovers_and_discovers_once(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_retry_backoff_and_unload_cancellation(monkeypatch):
-    from custom_components.noma_advanced_christmas import automatic
+    from custom_components.noma_connect import automatic
 
     timers = []
     cancel = Mock()
@@ -151,7 +151,7 @@ async def test_validation_tries_both_without_writes(monkeypatch, working):
 
 @pytest.mark.asyncio
 async def test_one_entry_routes_both_platforms_without_duplicates(monkeypatch):
-    import custom_components.noma_advanced_christmas.iq.light as iq_light
+    import custom_components.noma_connect.iq.light as iq_light
 
     runtime = AutomaticAccount(None, None, None)
     runtime.coordinators = {CHRISTMAS: coordinator(), IQ: coordinator()}
@@ -226,8 +226,8 @@ async def test_existing_service_auth_loss_requests_reauth():
 
 @pytest.mark.asyncio
 async def test_full_entry_setup_unload_has_two_sessions_and_one_entry(monkeypatch):
-    import custom_components.noma_advanced_christmas as integration
-    from custom_components.noma_advanced_christmas.iq import setup as iq_setup
+    import custom_components.noma_connect as integration
+    from custom_components.noma_connect.iq import setup as iq_setup
 
     c, iq = coordinator(), coordinator()
     monkeypatch.setattr(integration, "setup_christmas", AsyncMock(return_value=c))
@@ -257,7 +257,7 @@ async def test_full_entry_setup_unload_has_two_sessions_and_one_entry(monkeypatc
 @pytest.mark.asyncio
 async def test_late_recovery_respects_ha_loaded_entry_gate():
     from homeassistant.config_entries import ConfigEntryState
-    from custom_components.noma_advanced_christmas.providers import first_refresh
+    from custom_components.noma_connect.providers import first_refresh
 
     c = SimpleNamespace(
         async_config_entry_first_refresh=AsyncMock(
@@ -275,7 +275,7 @@ async def test_late_recovery_respects_ha_loaded_entry_gate():
 async def test_late_refresh_transport_failure_stays_retryable():
     from homeassistant.config_entries import ConfigEntryState
     from homeassistant.helpers.update_coordinator import UpdateFailed
-    from custom_components.noma_advanced_christmas.providers import first_refresh
+    from custom_components.noma_connect.providers import first_refresh
 
     c = SimpleNamespace(
         _async_update_data=AsyncMock(side_effect=UpdateFailed("offline")),

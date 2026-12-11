@@ -6,7 +6,7 @@ import unittest
 
 BRAND = (
     Path(__file__).resolve().parents[1]
-    / "custom_components/noma_advanced_christmas/brand"
+    / "custom_components/noma_connect/brand"
 )
 
 

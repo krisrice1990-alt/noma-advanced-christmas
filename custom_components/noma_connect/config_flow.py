@@ -158,7 +158,7 @@ class AccountFlowMixin:
         await self.async_set_unique_id(unique_id)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=f"NOMA Cloud ({data[CONF_EMAIL]})", data=data
+            title=f"NOMA Connect ({data[CONF_EMAIL]})", data=data
         )
 
     def _save_existing(self, entry, data):
@@ -323,7 +323,7 @@ class AccountFlowMixin:
 
 
 class NomaConfigFlow(AccountFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
-    """Set up NOMA Cloud and provide the normal Configure button."""
+    """Set up NOMA Connect and provide the normal Configure button."""
 
     VERSION = 1
 

@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import pytest
-from custom_components.noma_advanced_christmas.config_flow import NomaConfigFlow
-from custom_components.noma_advanced_christmas.api import NomaAuthError
-from custom_components.noma_advanced_christmas.providers import (
+from custom_components.noma_connect.config_flow import NomaConfigFlow
+from custom_components.noma_connect.api import NomaAuthError
+from custom_components.noma_connect.providers import (
     CHRISTMAS,
     IQ,
     AUTO,
@@ -187,8 +187,8 @@ def test_duplicate_check_uses_each_service_email():
 
 @pytest.mark.asyncio
 async def test_backend_factories_receive_their_own_credentials(monkeypatch):
-    import custom_components.noma_advanced_christmas as integration
-    from custom_components.noma_advanced_christmas.iq import setup as iq_setup
+    import custom_components.noma_connect as integration
+    from custom_components.noma_connect.iq import setup as iq_setup
 
     entry = SimpleNamespace(
         data={

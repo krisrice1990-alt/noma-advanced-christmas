@@ -15,4 +15,4 @@ jobs:
       - run: .venv/bin/ruff check custom_components tests
       - run: .venv/bin/python -m pytest -q
       - run: .venv/bin/python scripts/build_release.py
-      - run: unzip -t dist/noma-cloud.zip
+      - run: unzip -t dist/noma-connect.zip

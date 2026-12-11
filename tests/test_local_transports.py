@@ -6,21 +6,21 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aioayla_lan import Datapoint, WriteUnacknowledgedError
-from custom_components.noma_advanced_christmas.api import NomaClient
-from custom_components.noma_advanced_christmas.local import (
+from custom_components.noma_connect.api import NomaClient
+from custom_components.noma_connect.local import (
     ChristmasLocal,
     message_length,
 )
-from custom_components.noma_advanced_christmas.protocol import (
+from custom_components.noma_connect.protocol import (
     NomaDevice,
     build_frame,
     wrap_sendb,
 )
-from custom_components.noma_advanced_christmas.iq.api import AylaTransport, NomaError
-from custom_components.noma_advanced_christmas.iq.model import DeviceState
-from custom_components.noma_advanced_christmas.iq.local import IQLocal
-from custom_components.noma_advanced_christmas.iq import local as iq_local
-from custom_components.noma_advanced_christmas.iq.coordinator import (
+from custom_components.noma_connect.iq.api import AylaTransport, NomaError
+from custom_components.noma_connect.iq.model import DeviceState
+from custom_components.noma_connect.iq.local import IQLocal
+from custom_components.noma_connect.iq import local as iq_local
+from custom_components.noma_connect.iq.coordinator import (
     NomaIQDataUpdateCoordinator,
 )
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -343,7 +343,7 @@ async def test_gen1_local_identity_and_ascii_state_without_cloud():
 
 @pytest.mark.asyncio
 async def test_christmas_accounts_share_listener_and_last_unload_closes_it(monkeypatch):
-    import custom_components.noma_advanced_christmas.local as module
+    import custom_components.noma_connect.local as module
 
     fake_server = SimpleNamespace(close=Mock(), wait_closed=AsyncMock())
     monkeypatch.setattr(
@@ -370,7 +370,7 @@ async def test_christmas_accounts_share_listener_and_last_unload_closes_it(monke
 
 @pytest.mark.asyncio
 async def test_local_address_auto_detection_and_manual_override(monkeypatch):
-    import custom_components.noma_advanced_christmas.local_network as network
+    import custom_components.noma_connect.local_network as network
 
     detect = AsyncMock(return_value="192.168.90.2")
     monkeypatch.setattr(network, "async_get_source_ip", detect)
@@ -522,7 +522,7 @@ async def test_iq_invalid_replacement_lan_address_removes_previous_session(monke
 
 @pytest.mark.asyncio
 async def test_christmas_concurrent_accounts_bind_shared_listener_once(monkeypatch):
-    import custom_components.noma_advanced_christmas.local as module
+    import custom_components.noma_connect.local as module
 
     server = SimpleNamespace(close=Mock(), wait_closed=AsyncMock())
 
