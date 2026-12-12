@@ -1,24 +1,24 @@
 {
-  "config_flow": true,
   "domain": "noma_connect",
+  "name": "NOMA Connect",
+  "codeowners": [
+    "@krisrice1990-alt"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "network"
+  ],
+  "documentation": "https://github.com/krisrice1990-alt/noma-connect",
   "integration_type": "hub",
   "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/krisrice1990-alt/noma-connect/issues",
   "loggers": [
     "custom_components.noma_connect"
   ],
-  "name": "NOMA Connect",
   "requirements": [
     "paho-mqtt>=2.1.0",
     "ayla-iot-unofficial>=1.5.2",
     "aioayla-lan==0.2.5"
   ],
-  "version": "0.4.0b7.dev0",
-  "documentation": "https://github.com/krisrice1990-alt/noma-connect",
-  "issue_tracker": "https://github.com/krisrice1990-alt/noma-connect/issues",
-  "codeowners": [
-    "@krisrice1990-alt"
-  ],
-  "dependencies": [
-    "network"
-  ]
+  "version": "0.4.0b7.dev0"
 }
