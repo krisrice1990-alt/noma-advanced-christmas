@@ -182,7 +182,7 @@ NOMA Connect builds on [the original NOMA Advanced Christmas integration](https:
 A reference credit does not mean every feature or implementation from that project
 was copied. The original iQ base is GPL-3.0; this repository includes the
 [GPL-3.0 license](LICENSE). See [detailed attribution and inspected commits](docs/attribution.md)
-for provenance, and [brand artwork sources](custom_components/noma_connect/brand/SOURCE.md)
+for provenance, and [brand artwork sources](docs/branding/SOURCE.md)
 for the logo. Vendor apps were studied for interoperability; their proprietary
 source code and APKs are not distributed in this repository.
 
